@@ -1,4 +1,4 @@
-import {station,muzzle,redGuns} from './stations.js'
+import {station,muzzle,bore,redGuns} from './stations.js'
 import {getRegion} from './regions.js'
 export {station} from './stations.js'
 // Original arcade simulation. These are balance values, not flight or weapon data.
@@ -140,9 +140,52 @@ function check(s,b,w,e){
   const side=s.craft===3&&['gun','shell'].includes(w.mode)
   const yaw=wrap(bearing(s.pos,e.pos)-s.yaw+(side?PI/2:0))
   const tilt=Math.asin(clamp((e.pos[1]-s.pos[1])/max(1,d),-1,1))
-  if(abs(yaw)>(side?1.55:s.craft===1?1.48:w.mode==='gun'?.52:1.32)||abs(tilt-s.pitch)>(side?1.58:s.craft===1?1.48:w.mode==='gun'?.72:1.48))return side?'目标置于左舷':'转向目标'
+  if(abs(yaw)>(side?1.85:s.craft===1?1.85:w.mode==='gun'?.85:1.75)||abs(tilt-s.pitch)>(side?1.75:s.craft===1?1.75:w.mode==='gun'?.95:1.65))return side?'目标置于左舷':'转向目标'
  }
  return ''
+}
+function launchFree(s,w){
+ const b=s.battle,id=b.serial++,side=id%2?1:-1
+ const gun=w.mode==='gun',heavy=w.mode==='shell'
+ const mount=gun||heavy?muzzle(s,w.mode):s.craft===1?[side*1.83,-.57,-1]:s.craft===2?[side*.74,-.86,0]:[side*2.36,-.5,.25]
+ const source=station(s,mount)
+ const tip=gun||heavy?mount:muzzle(s,'gun')
+ const localDir=gun||heavy?bore(s,tip):[0,0,-1]
+ const origin=station(s,tip)
+ const wDir=station(s,tip.map((v,i)=>v+localDir[i])).map((v,i)=>v-origin[i])
+ const wLen=hypot(...wDir)||1
+ const dir=wDir.map(v=>v/wLen)
+ const reach=min(w.range,gun||heavy?3400:5200)
+ const dest=source.map((v,i)=>v+dir[i]*reach)
+ const duration=clamp(reach/(gun?5600:w.mode==='missile'?2600:2100),gun?.18:.55,gun?.72:2.6)
+ const motor=w.mode==='missile'||w.mode==='rocket'
+ const plume=motor?{id,hostile:false,small:w.mode==='rocket',samples:[{p:source,t:s.elapsed}],last:s.elapsed}:null
+ if(plume)b.plumes.push(plume)
+ b.recoil={power:heavy?1:w.mode==='missile'?.55:w.mode==='rocket'?.35:.22,age:0,mode:w.mode,id}
+ if(w.mode!=='bomb')b.effects.push({id,kind:'muzzle',pos:source,mount,dir,emitter:null,
+  age:0,life:gun?.58:heavy?.92:.58,mode:w.mode,hostile:false})
+ b.shots.push({id,plume,mount,source,pos:source.slice(),end:dest,target:null,hostile:false,miss:false,free:true,age:0,duration,mode:w.mode,power:w.power,trail:[]})
+}
+function impactEnemy(s,b,v,q,t,l,sound){
+ v.hp=max(0,v.hp-q.power*(q.mode==='gun'&&v.air&&s.craft===3?.32:1))
+ const style=v.air?'air':['flak','battery','fuel','camp','water'][v.kind]
+ const vel=v.air?[sin(v.heading)*145,0,-cos(v.heading)*145]:[0,0,0]
+ b.effects.push({id:q.id,pos:v.pos.slice(),vel,age:0,style,heading:v.heading,mode:q.mode,
+  life:v.hp?.46:({air:6.4,flak:8,battery:9,fuel:14,camp:9,water:7})[style],kind:v.hp?'hit':'boom'})
+ if(!v.hp){
+  b.kills++;b.score+=Math.round((v.air?250:160)*(1+l*.5));sound('boom');say(b,'摧毁  '+v.name)
+  waves(b)
+  if(v===b.target){
+   b.impact={pos:v.pos.slice(),until:s.elapsed+.6}
+   const next=b.enemies.filter(live)
+   if(next.length)select(s,next.sort((a,c)=>distance(a.pos,s.pos)-distance(c.pos,s.pos))[0])
+   else select(s,null)
+  }
+  if(b.kills===b.enemies.length&&!s.fail){
+   b.outro=t+2.45;b.impact={pos:v.pos.slice(),until:b.outro}
+   b.guard=3;b.finishTime=t
+  }
+ }
 }
 function launch(s,e,w,hostile,miss=false){
  const b=s.battle,id=b.serial++,side=id%2?1:-1
@@ -246,16 +289,20 @@ export function advance(s,dt,held,height,sound){
   }
  }
  let w=b.ammo[b.slot],e=b.target,reason=check(s,b,w,e)
- // Smart auto-switch weapon on fire if the currently selected slot is incompatible with target
+ // Smart auto-switch weapon/target on fire if the currently selected slot is incompatible
  if((held||b.queue>0)&&reason==='切换武器'&&e&&live(e)){
   const ix=b.ammo.findIndex(v=>valid(v,e)&&v.role!=='通用')
   const pick=ix<0?b.ammo.findIndex(v=>valid(v,e)):ix
   if(pick>=0){b.slot=pick;w=b.ammo[b.slot];reason=check(s,b,w,e);say(b,'已切换  '+w.name,.85)}
+  else{
+   const alt=b.enemies.filter(v=>live(v)&&valid(w,v)).sort((a,c)=>distance(a.pos,s.pos)-distance(c.pos,s.pos))[0]
+   if(alt){b.target=alt;e=alt;b.impact=null;reason=check(s,b,w,e);say(b,'切换目标  '+e.name,.85)}
+  }
  }
  b.reason=reason
  const prev=b.lock
  if(!reason){
-  b.lock=min(1,b.lock+dt/(w.mode==='gun'?.04:w.mode==='rocket'?.14:.30+.07*l))
+  b.lock=min(1,b.lock+dt/(w.mode==='gun'?.02:w.mode==='rocket'?.08:.18+.04*l))
  }else if(reason==='转向目标'||reason==='目标置于左舷'||reason==='距离过远'){
   b.lock=max(0,b.lock-dt*1.25)
  }else{
@@ -263,16 +310,19 @@ export function advance(s,dt,held,height,sound){
  }
  if(prev<1&&b.lock===1)sound('locked')
  if((held||b.queue>0)&&(b.cool[b.slot]||0)<=t){
-  if(b.lock===1){
+  if(e&&live(e)&&!reason&&(b.lock>=1||((w.mode==='gun'||w.mode==='rocket')&&b.lock>=.2))){
    launch(s,e,w,false);sound(w.mode);b.cool[b.slot]=t+w.delay;b.queue=0
-  }else if(reason&&b.timer<=0)say(b,reason,.65)
+  }else{
+   launchFree(s,w);sound(w.mode);b.cool[b.slot]=t+w.delay;b.queue=0
+   if(reason&&w.mode!=='gun'&&w.mode!=='rocket'&&b.timer<=0)say(b,reason+' · 直射发射',.7)
+  }
  }
  b.shots=b.shots.filter(q=>{
   if(s.fail||s.done||b.outro)return false
   q.age+=dt
   const u=min(1,q.age/q.duration)
   if(q.hostile&&(b.guard>0||(!s.auto&&u>.42&&(Math.abs(s.g)>2.2||Math.abs(s.bank)>.85))))q.miss=true
-  const dst=q.miss?q.end:(q.hostile?s:q.target).pos
+  const dst=q.free||q.miss?q.end:(q.hostile?s:q.target).pos
   if(!q.trail.length||distance(q.pos,q.trail.at(-1))>18){
    q.trail.push(q.pos.slice());if(q.trail.length>8)q.trail.shift()
   }
@@ -280,9 +330,9 @@ export function advance(s,dt,held,height,sound){
   const eased=u*u*(1.87-.87*u)
   const progress=q.plume?(q.hostile?eased:eased*.78+u*.22):u
   for(let i=0;i<3;i++)q.pos[i]=q.source[i]+(dst[i]-q.source[i])*progress
-  q.pos[1]+=(q.mode==='gun'?0:q.mode==='bomb'?90:Math.min(250,90*q.duration))*sin(progress*PI)
+  if(!q.free)q.pos[1]+=(q.mode==='gun'?0:q.mode==='bomb'?90:Math.min(250,90*q.duration))*sin(progress*PI)
   // Keep the release clear of the fuselage and arc back to the original endpoint.
-  if(q.plume&&!q.hostile){
+  if(q.plume&&!q.hostile&&!q.free){
    const span=(q.mode==='rocket'?15:46)*(1-Math.exp(-q.age*5))*sin(PI*(1-u)*.5)
    const heading=bearing(q.source,q.end),hand=q.mount[0]<0?-1:1
    q.pos[0]+=span*hand*cos(heading);q.pos[2]+=span*hand*sin(heading)
@@ -295,32 +345,22 @@ export function advance(s,dt,held,height,sound){
     trail.push({p:q.pos.slice(),t});q.plume.last=t
    }
   }
+  if(q.free){
+   const hit=b.enemies.find(v=>live(v)&&distance(q.pos,v.pos)<(v.air?145:195))
+   if(hit){impactEnemy(s,b,hit,q,t,l,sound);return false}
+   if(q.pos[1]<=height(q.pos[0],q.pos[2])+2){
+    b.effects.push({id:q.id,pos:q.pos.slice(),vel:[0,0,0],age:0,style:height(q.pos[0],q.pos[2])<=3.2?'water':'flak',heading:0,mode:q.mode,life:.65,kind:'hit'})
+    return false
+   }
+   return u<1
+  }
   if(u<1)return true
   if(q.miss)return false
   if(q.hostile){
    b.hp=max(0,b.hp-q.power);b.damage=.48;b.lastHit=t;sound('hit')
    if(!b.hp&&!s.done)s.fail='机体损毁'
   }else if(live(q.target)){
-   const v=q.target
-   v.hp=max(0,v.hp-q.power*(q.mode==='gun'&&v.air&&s.craft===3?.32:1))
-   const style=v.air?'air':['flak','battery','fuel','camp','water'][v.kind]
-   const vel=v.air?[sin(v.heading)*145,0,-cos(v.heading)*145]:[0,0,0]
-   b.effects.push({id:q.id,pos:v.pos.slice(),vel,age:0,style,heading:v.heading,mode:q.mode,
-    life:v.hp?.46:({air:6.4,flak:8,battery:9,fuel:14,camp:9,water:7})[style],kind:v.hp?'hit':'boom'})
-   if(!v.hp){
-    b.kills++;b.score+=Math.round((v.air?250:160)*(1+l*.5));sound('boom');say(b,'摧毁  '+v.name)
-    waves(b)
-    if(v===b.target){
-     b.impact={pos:v.pos.slice(),until:s.elapsed+.6}
-     const next=b.enemies.filter(live)
-     if(next.length)select(s,next.sort((a,c)=>distance(a.pos,s.pos)-distance(c.pos,s.pos))[0])
-     else select(s,null)
-    }
-    if(b.kills===b.enemies.length&&!s.fail){
-     b.outro=t+2.45;b.impact={pos:v.pos.slice(),until:b.outro}
-     b.guard=3;b.finishTime=t
-    }
-   }
+   impactEnemy(s,b,q.target,q,t,l,sound)
   }
   return false
  })

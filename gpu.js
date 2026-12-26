@@ -425,7 +425,7 @@ void main(){
    if(bank<0.){
     // Photorealistic Fjord / Lake / River / Ocean water
     bool river=region==0&&q.x>16075.&&q.y>34000.,lake=region==0&&q.x>24752.&&q.y<21760.;
-    bool sea=region==1||(!river&&!lake&&(q.x<8980.||q.y<22032.));
+    bool sea=region>0||(!river&&!lake&&(q.x<8980.||q.y<22032.));
     float edge=textureLod(relief,mUV+.5/2048.,0.).a*433.5;
     float basin=clamp((edge-9.)/(river?134.:sea?288.:209.),0.,1.);
     float t=tm*(river?9.6:sea?2.15:lake?.42:.86),scale=river?7.35:sea?2.35:lake?4.22:3.82;
@@ -502,7 +502,7 @@ void main(){
     vec2 micro=grainUV*16.;
     float coast=region==0?clamp((12.-h+tidal*2.)*.185,0.,1.):clamp((6.8-h+tidal*1.2)*.35,0.,1.);
     bool wall=ny<.83||h>1400.,turf=(albedo.g>albedo.r*1.06||cover>.44)&&coast<=0.;
-    bool urban=region==1&&cover<.22&&ny>.93&&coast<=0.;
+    bool urban=region>0&&cover<.22&&ny>.93&&coast<=0.;
     if(urban)turf=false;
     float moss=clamp((bank-.62)*.52,0.,1.)*clamp(1.28*cover+tidal-.092,0.,1.);
     if(coast>0.)albedo=mix(albedo,toLin(vec3(.45,.41,.33)-moss*vec3(.12,.04,.14)),coast)*(1.-vec3(.32,.26,.18)*clamp((2.45-bank)*.46,0.,1.));

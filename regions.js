@@ -22,6 +22,11 @@ const tokyoStrip = -22.58 * D
 const tokyoAxes = axes(tokyoStrip)
 const runTokyo = (d, y = 2.3, x = 0) => place(tokyoField, tokyoAxes, x, y, d)
 
+const shanghaiField = [1752.86 * E, 16.24, 1273.26 * E]
+const shanghaiStrip = -16.6 * D
+const shanghaiAxes = axes(shanghaiStrip)
+const runShanghai = (d, y = 2.3, x = 0) => place(shanghaiField, shanghaiAxes, x, y, d)
+
 export const regions = [
   {
     id: 0,
@@ -95,6 +100,43 @@ export const regions = [
       startAc130: [38600, 1200, 30400],
       pads: [[39576, 32232], [40936, 34544], [41072, 30600], [38352, 36584], [35768, 33048]],
       airOrigin: [38600, 31000]
+    }
+  },
+  {
+    id: 2,
+    key: 'shanghai',
+    name: '中国 · 上海',
+    shortName: '上海',
+    loading: '正在载入上海空域',
+    airportLabel: '浦东机场',
+    hasStory: false,
+    assets: {land: 'shanghai-alps.jpg', heights: 'shanghai-height.png', relief: 'shanghai-relief.jpg'},
+    field: shanghaiField,
+    strip: shanghaiStrip,
+    fieldAxes: shanghaiAxes,
+    deckY: 18.55,
+    hangarPos: [760 * E, 760, 960 * E],
+    missions: [
+      {name: '陆家嘴穿越', blurb: '自吴淞口长江口出发，沿黄浦江掠过陆家嘴与外滩，经迪士尼至浦东东岸与长兴岛。', sky: 0, start: route(690, 310, 560), heading: 186, points: [route(615, 760, 520), route(600, 960, 540), route(1170, 1270, 600), route(1720, 1080, 660), route(1460, 640, 700), route(1280, 340, 760)]},
+      {name: '东海台风', blurb: '顶风穿越东海台风雷雨带，经横沙岛、浦东海岸与黄浦江返回上海市中心。', sky: 2, start: route(1820, 480, 1120), heading: 232, points: [route(1680, 860, 1040), route(1420, 1180, 960), route(980, 1060, 860), route(640, 880, 740), route(680, 420, 620)]},
+      {name: '浦东冷舱起飞', blurb: '在浦东机场 34R 跑道完成冷舱启动，离地后沿长江口北向爬升。', sky: 0, start: runShanghai(1120), heading: -16.6, points: [runShanghai(-1690, 230), route(1320, 960, 820)]},
+      {name: '浦东黄昏着陆', blurb: '沿浦东 16L 跑道中心线在落日余晖中进场，轻柔接地并刹停。', sky: 1, start: runShanghai(-2770, 134), heading: 163.4, points: [runShanghai(-760, 2)]},
+      {name: '上海自由飞行', blurb: '自由探索约 56 × 56 公里真实上海卫星地貌。点击小地图规划航线。', sky: 0, start: route(820, 980, 880), heading: 315, points: []}
+    ],
+    landscapes: [
+      {name: '陆家嘴三件套', start: route(665, 920, 180), heading: 332, sunAngle: -45, sky: 0},
+      {name: '外滩黄浦江', start: route(575, 980, 150), heading: 12, sunAngle: -105, sky: 0},
+      {name: '浦东机场通场', start: route(1720, 1410, 165), heading: 344, sunAngle: -35, sky: 0},
+      {name: '吴淞口长江', start: route(740, 310, 210), heading: 112, sunAngle: 20, sky: 3},
+      {name: '长兴岛海湾', start: route(1280, 450, 260), heading: 80, sunAngle: 15, sky: 0},
+      {name: '东海落日高空', start: route(1580, 1120, 920), heading: 290, sunAngle: -88, sky: 1}
+    ],
+    battle: {
+      center: [28150, 14000],
+      start: [28150, 1180, 9600],
+      startAc130: [28150, 1180, 10800],
+      pads: [[26928, 13464], [29784, 15232], [28016, 15368], [25296, 14688], [29240, 11424]],
+      airOrigin: [28150, 11500]
     }
   }
 ]

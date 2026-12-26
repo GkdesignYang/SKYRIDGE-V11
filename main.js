@@ -169,7 +169,7 @@ function go(){
  if(s.done||s.fail){if(s.battle){const {scenario,level}=s.battle,sky=s.sky;reset(4,s.craft,-1);s.sky=sky;s.weather=conditions(sky);setup(s,scenario,level,w.ground)}else reset()}
  const start=!active
  if(start)s.focusDisplay=null
- active=true;close();lastStart=performance.now()
+ active=true;close();lastStart=performance.now();document.activeElement?.blur?.()
  audio.awake();audio.mix(s,true)
  if(start&&s.battle)toast('辅助巡航已开启 · 锁定后按住开火',2600)
  else if(start&&chapter<0){
@@ -227,7 +227,7 @@ function show(id,back=''){
    seg('操控模式','mode',['辅助','进阶'],s.mode)+'<p>'+(s.mode?'保留姿态惯性，松手后需要主动回正。':'松手后机翼自动回正，适合初次体验。')+'</p>'+
    seg('天气','sky',skies,s.sky)+'<p>按 Y 循环切换天气。雪天按 I 除冰，雷暴会出现闪光。</p>'+seg('画质','quality',['自适应','流畅','高清'],quality)+seg('视角','cam',['追尾','座舱','平视','侧后'],s.cam)+
    '<div class="toolrow">'+btn('photo','摄影模式')+btn('help','操作指南','','help')+btn('map','航线地图','','map')+'</div>'+
-   '<details><summary>关于云脊与素材来源</summary><p>SKYRIDGE · 原创单人飞行游戏。支持新西兰米尔福德峡湾与日本东京湾双空域切换。简化飞行模型、任务、仪表与跑道仅为娱乐设计，不可用于真实飞行。地貌高度与机场附近地形经游戏化调整，天气在本机模拟。</p><p>地形数据来自 <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS Terrain Tiles</a>，源数据含 NASA / USGS SRTM、GMTED2010 等，详见 <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">数据署名</a>。东京湾卫星影像来自 Esri World Imagery。天空来自 <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky" target="_blank" rel="noopener">Poly Haven · Kloofendal 48d Partly Cloudy</a>。地表材质来自 Poly Haven 的 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_rocks_02">Aerial Rocks 02</a>、<a target="_blank" rel="noopener" href="https://polyhaven.com/a/leafy_grass">Leafy Grass</a> 和 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_ground_rock">Aerial Ground Rock</a>，以上纹理均为 CC0。</p></details>'+btn('back','完成','primary')
+   '<details><summary>关于云脊与素材来源</summary><p>SKYRIDGE · 原创单人飞行游戏。支持新西兰米尔福德峡湾、日本东京湾与中国上海三空域切换。简化飞行模型、任务、仪表与跑道仅为娱乐设计，不可用于真实飞行。地貌高度与机场附近地形经游戏化调整，天气在本机模拟。</p><p>地形数据来自 <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS Terrain Tiles</a>，源数据含 NASA / USGS SRTM、GMTED2010 等，详见 <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">数据署名</a>。东京湾与上海卫星影像来自 Esri World Imagery。天空来自 <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky" target="_blank" rel="noopener">Poly Haven · Kloofendal 48d Partly Cloudy</a>。地表材质来自 Poly Haven 的 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_rocks_02">Aerial Rocks 02</a>、<a target="_blank" rel="noopener" href="https://polyhaven.com/a/leafy_grass">Leafy Grass</a> 和 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_ground_rock">Aerial Ground Rock</a>，以上纹理均为 CC0。</p></details>'+btn('back','完成','primary')
  }
  if(id==='map'){
   menuMap=s.points.slice(s.index)
@@ -386,15 +386,16 @@ function action(k){
  else toast('系统已启动')
  refresh()
 }
+ let lastFirePointer=0
 game.addEventListener('click',e=>{
  if(e.target===overlay&&panel!=='result')return back()
  const n=e.target.closest('button');if(!n)return
- n.blur();if(n.id==='fire'&&e.detail)return;action(n.dataset.a||n.id)
+ n.blur();if(n.id==='fire'&&e.detail&&performance.now()-lastFirePointer<180)return;action(n.dataset.a||n.id)
 })
 const keymap={KeyX:'hover',KeyC:'view',KeyH:'a',KeyG:'g',KeyI:'i',KeyN:'map',KeyF:'full',KeyM:'sound',Slash:'help',Escape:'pause',KeyP:'pause',Space:'pause'}
 addEventListener('keydown',e=>{
  if(!w||e.ctrlKey||e.metaKey||e.altKey)return
- let k=e.code
+ let k=e.code||(e.key===' '?'Space':'')
  if(k==='KeyY'&&!panel&&!movie&&!e.repeat){
   e.preventDefault()
   action('cycleSky');return
@@ -414,8 +415,8 @@ addEventListener('keydown',e=>{
  }
  if(inHangar()&&k==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)go();return}
  if(s.battle&&running()){
-  const key={Space:'fire',KeyJ:'fire',KeyT:'target',KeyR:'weapon',KeyK:'decoy'}[k]
-  if(key){e.preventDefault();if(!e.repeat){action(key);held[k]=true}return}
+  const key={Space:'fire',KeyJ:'fire',Enter:'fire',KeyT:'target',KeyR:'weapon',KeyK:'decoy'}[k]||(e.key===' '?'fire':'')
+  if(key){e.preventDefault();action(key);held[k||'Space']=true;return}
  }
  if(k==='Space'&&e.target.tagName==='BUTTON')return
  if(k in keymap){e.preventDefault();if(!e.repeat)action(keymap[k]);return}
@@ -424,7 +425,7 @@ addEventListener('keydown',e=>{
   if(k==='KeyB'&&s.onGround&&!e.repeat)action('b')
  }
 })
-addEventListener('keyup',e=>held[e.code]=false)
+addEventListener('keyup',e=>{held[e.code]=false;if(e.code==='Space'||e.key===' ')held.Space=false})
 addEventListener('blur',()=>{controlsClear();if(running())show('pause')})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running())show('pause')})
 const axis=(a,b)=>+!!a- +!!b
@@ -433,11 +434,11 @@ function input(){
  return {x:clamp(axis(k.KeyD||k.ArrowRight,k.KeyA||k.ArrowLeft)+stick[0],-1,1),y:clamp(axis(k.ArrowUp,k.ArrowDown)+stick[1],-1,1),yaw:axis(k.KeyE,k.KeyQ),thr:axis(k.KeyW,k.KeyS),boost:k.ShiftLeft||k.ShiftRight,brake:k.KeyB&&!s.onGround}
 }
 const pad=el('pad')
-capture(el('fire'),()=>{if(running()&&s.battle){held.fire=true;action('fire')}},()=>{},()=>held.fire=false)
+capture(el('fire'),()=>{lastFirePointer=performance.now();if(running()&&s.battle){held.fire=true;action('fire')}},()=>{},()=>{held.fire=false})
 function capture(node,start,move,end=()=>{}){
- node.onpointerdown=e=>{if(panel||!w)return;e.preventDefault();node.setPointerCapture(e.pointerId);start(e)}
- node.onpointermove=e=>{if(node.hasPointerCapture(e.pointerId))move(e)}
- node.onlostpointercapture=end
+ node.onpointerdown=e=>{if(panel||!w)return;e.preventDefault();try{node.setPointerCapture(e.pointerId)}catch{}start(e)}
+ node.onpointermove=e=>{try{if(node.hasPointerCapture(e.pointerId))move(e)}catch{}}
+ node.onpointerup=end;node.onpointercancel=end;node.onlostpointercapture=end
 }
 function joy(e){
  let r=pad.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*2-1,y=(e.clientY-r.top)/r.height*2-1,d=Math.max(1,Math.hypot(x,y))

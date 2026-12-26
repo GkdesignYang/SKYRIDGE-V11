@@ -83,5 +83,5 @@ export function markers(p,s,w,W,H){
 export function readout(s){
  const b=s.battle,w=b.ammo[b.slot],wait=max(0,(b.cool[b.slot]||0)-s.elapsed)
  return [levels[b.level]+'  ·  '+b.kills+'/'+b.enemies.length+'   |   机体 '+Math.ceil(b.hp)+'%',
- w.name+'   ∞',b.flare>0?b.flare.toFixed(1)+'s':'干扰',wait>0?wait.toFixed(1):b.reason|| (b.lock>=1?'开火':'锁定中')]
+ w.name+'   ∞',b.flare>0?b.flare.toFixed(1)+'s':'干扰',wait>0?wait.toFixed(1):(!b.reason&&b.lock>=1)?'开火':'直射']
 }
