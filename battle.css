@@ -1,0 +1,43 @@
+#combatStart{margin-left:auto;margin-right:18px;gap:8px;background:linear-gradient(135deg,#b02e21ed,#7b261eef);border:1px solid #ffad76a8;border-radius:7px;padding:7px 16px;font-weight:bold;letter-spacing:2px;font-size:15px;box-shadow:0 4px 18px #16080450}
+#combatStart:hover{background:#c84331}
+#combatStart kbd{color:#ffcfac;font-size:10px;background:#24120d51}
+#combatStart svg{width:18px;height:18px}
+#combatBar{display:none}
+.playing.battle:not(.photograph) #combatBar{display:flex;align-items:center;position:absolute;bottom:max(3vh,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);gap:4px;padding:6px;background:#071627e6;border:1px solid #d9f2ff51;border-radius:10px;white-space:nowrap;box-shadow:0 6px 26px #02101e4a}
+.playing.battle :is(#console,#bar){display:none!important}
+#combatBar button{height:45px;gap:6px;min-width:57px;border-radius:5px;background:#7596ab24;padding:0 10px;font-size:14px;font-weight:600;touch-action:none}
+#combatBar button:active,#combatBar .on{background:#1a4a49;color:#83ffe2}
+#combatBar kbd{font-size:11px;margin:0;color:inherit}
+#combatBar #fire{min-width:99px;background:linear-gradient(110deg,#ffb043,#ff7747);color:#261811}
+#combatBar #fire:active{background:#ffc989}
+.combatRead{padding:0 10px;min-width:153px}
+.combatRead small{display:block;letter-spacing:.4px;color:#a6cbdc;font-size:12px;margin-bottom:4px}
+.combatRead strong{font-size:15px;color:#fff}
+.arsenal{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.arsenal div{background:linear-gradient(105deg,#344f6870,#283c5047);border-left:2px solid #7f9fb8;padding:9px 12px}
+.arsenal b,.arsenal span{display:block;font-size:14px}
+.arsenal span{font-size:12px;color:#b2c6d8;margin-top:5px}
+#panel .brief{margin:0 0 12px;color:#9de5de;letter-spacing:1px;font-size:13px}
+#panel .combatLaunch{background:linear-gradient(110deg,#ffce66,#ff9853);color:#182433;font-weight:800}
+#panel .settings:has([data-a=sort0]) div{width:100%;display:grid;grid-template-columns:repeat(3,1fr)}
+#panel [data-a^=sort]{padding:7px 4px}
+@media(max-width:1050px),(max-height:580px){
+ #combatBar button{padding:0 8px;min-width:47px;font-size:13px;height:40px}
+ #combatBar kbd,#combatStart kbd{display:none}
+ #combatBar #fire{min-width:62px}
+ .combatRead{min-width:132px;padding:0 5px}.combatRead strong{font-size:13px}
+ #combatStart{margin-right:8px;padding:5px 10px;font-size:13px}
+}
+@media(max-width:800px),(max-height:440px){
+ .hangarLine #loc{display:none}#combatStart{margin-right:0}
+ .playing.battle:not(.photograph) #combatBar{bottom:max(12px,env(safe-area-inset-bottom));padding:4px;gap:3px}
+ #combatBar button{height:38px;padding:0 6px;min-width:43px;font-size:12px}
+ #combatBar #fire{min-width:54px}
+ .combatRead{position:absolute;bottom:calc(100% + 3px);left:0;right:0;padding:6px 7px;background:#081727ce;border-radius:6px;display:flex;align-items:center;justify-content:space-between}
+ .combatRead small,.combatRead strong{font-size:11px;margin:0}
+}
+@media(max-width:530px) and (orientation:portrait){
+ .playing.battle:not(.photograph) #combatBar{bottom:calc(var(--pad)*1.19 + 7vh)}
+}
+@media(max-height:400px){#combatStart{font-size:12px;padding:3px 9px}#combatStart svg{height:14px}}
+
