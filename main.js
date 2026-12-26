@@ -1,7 +1,7 @@
 import {guns} from './stations.js'
 import {setup,advance,command,levels,sorties,types,racks} from './battle.js'
 import {readout} from './combat-view.js'
-let scenario=0,difficulty=1,inspectGun=false
+let scenario=0,difficulty=0,inspectGun=false
 import {conditions} from './weather.js'
 import {fleet} from './fleet.js'
 import {world,clamp,D} from './world.js'

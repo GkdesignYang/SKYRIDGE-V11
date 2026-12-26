@@ -37,6 +37,18 @@ export function markers(p,s,w,W,H){
    x=W/2+sin(a)*(W*.5-89);y=H*.33-cos(a)*H*.12
    text(cos(a)<0?'▼ 后方':sin(a)>0?'▶ 右侧':'◀ 左侧',x,y+27,gold)
   }else{
+   // Subtle manual aiming guide linking center reticle to target + ready ring when locked
+   if(!s.auto){
+    const cx=W*.5,cy=H*.38,dx=x-cx,dy=y-cy,gap=Math.hypot(dx,dy)
+    if(gap>r+24){
+     p.save();p.setLineDash([5,6]);p.globalAlpha=.62
+     stroke(p,cx+(dx/gap)*18,cy+(dy/gap)*18,x-(dx/gap)*(r+6),y-(dy/gap)*(r+6),c,1.6)
+     p.setLineDash([]);p.restore()
+    }
+    if(b.lock>=1){
+     p.beginPath();p.arc(cx,cy,small?14:19,0,tau);p.strokeStyle=cyan;p.lineWidth=1.8;p.stroke()
+    }
+   }
    for(const a of [-1,1])for(const h of [-1,1]){
     stroke(p,x+a*r,y+h*r,x+a*r*.53,y+h*r,c,2.4)
     stroke(p,x+a*r,y+h*r,x+a*r,y+h*r*.53,c,2.4)

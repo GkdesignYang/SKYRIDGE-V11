@@ -43,16 +43,20 @@ export function attitude(s,dt,a,b,yaw,sim,landing,flow,turbulence,vStall){
  let [right,up,fwd]=s.frame||axes(s.yaw,s.pitch,s.bank)
  let velocity=s.track||axes(s.yaw,s.path)[2]
  const f=fleet[s.craft]
- let rollRate=s.ail*(sim?1.58:2.34)*(s.auto?Math.sqrt(f.roll):f.roll)*flow+turbulence*.031*f.wind
+ let rollRate=s.ail*(sim?1.58:2.18)*(s.auto?Math.sqrt(f.roll):f.roll)*flow+turbulence*(sim?.031:.014)*f.wind
  if(!s.auto){
    let recover=(1-Math.min(1,Math.abs(a)*2))*(1-Math.min(1,Math.abs(b)*2))
-   rollRate-=clamp(s.bank,-1.4,1.4)*Math.cos(s.pitch)*(sim?.11:1.57)*recover*f.trim
+   rollRate-=clamp(s.bank,-1.4,1.4)*Math.cos(s.pitch)*(sim?.11:2.25)*recover*f.trim
  }
  right=rotatePair(right,up,-rollRate*dt)
  up=unit(cross(right,fwd))
- const input=s.elev*(sim?.55:.78)*(s.auto?Math.sqrt(f.rate):f.rate)*flow
- const trim=-(s.auto||landing?0:sim?.058:.545)*f.trim*s.pitch*(1-Math.min(1,Math.abs(b)*2))*Math.sign(up[1])
- const pitchStep=(input+trim+turbulence*.009*f.wind)*dt
+ const input=s.elev*(sim?.55:.76)*(s.auto?Math.sqrt(f.rate):f.rate)*flow
+ const trim=-(s.auto||landing?0:sim?.058:.78)*f.trim*s.pitch*(1-Math.min(1,Math.abs(b)*2))*Math.sign(up[1])
+ // Coordinated turn lift compensation keeps assisted banking turns level instead of losing altitude
+ const turnLift=(!s.auto&&!sim&&!landing&&Math.abs(b)<.08&&Math.abs(s.bank)>.2)?(.24*Math.min(1,Math.abs(Math.sin(s.bank)))):0
+ // Soft anti-inverted dampening in assisted mode unless the pilot commands sustained full pull
+ const invertDamp=(!s.auto&&!sim&&up[1]<.18&&Math.abs(b)<.85)?(.22*Math.sign(s.pitch||1)):0
+ const pitchStep=(input+trim+turnLift-invertDamp+turbulence*(sim?.009:.004)*f.wind)*dt
  // In the local frame a sustained pull continues through the zenith and nadir.
  fwd=rotatePair(fwd,up,pitchStep)
  up=unit(cross(right,fwd))
@@ -61,16 +65,16 @@ export function attitude(s,dt,a,b,yaw,sim,landing,flow,turbulence,vStall){
  let bankYaw=-(s.auto||!sim?.595:.40)*right[1]*(s.auto?1:f.turn)*flow*(1-Math.min(1,Math.abs(b)*1.4))*dt
  fwd=unit(yawWorld(fwd,bankYaw));right=unit(yawWorld(right,bankYaw));up=unit(cross(right,fwd))
  const alpha=Math.asin(clamp(-dot(velocity,up),-1,1))
- let critical=(sim?.33:.41)-s.ice*.098
- const loss=clamp((Math.abs(alpha)-critical)*2.35,0,.85)
- const lift=flow*(1-.45*s.ice)*(1-loss)
- const rate=(s.auto?6.6:sim?3.35*f.follow:5.65*f.follow)*lift+.38
+ let critical=(sim?.33:.48)-s.ice*(sim?.098:.05)
+ const loss=clamp((Math.abs(alpha)-critical)*(sim?2.35:1.55),0,sim?.85:.55)
+ const lift=flow*(1-(sim?.45:.22)*s.ice)*(1-loss)
+ const rate=(s.auto?6.6:sim?3.35*f.follow:6.2*f.follow)*lift+.38
  const old=velocity
  velocity=unit(add(mul(velocity,Math.exp(-dt*rate)),mul(fwd,1-Math.exp(-dt*rate))))
- s.stalled=s.speed<vStall*.93||alpha>critical+.09
- velocity[1]-=dt*((s.stalled?.33:0)+(1-lift)*9.81/Math.max(45,s.speed))
+ s.stalled=s.speed<vStall*(sim?.93:.82)||alpha>critical+(sim?.09:.14)
+ velocity[1]-=dt*((s.stalled?(sim?.33:.16):0)+(1-lift)*9.81/Math.max(45,s.speed))
  if(s.stalled){
-   fwd[1]-=dt*.28;fwd=unit(fwd);right=unit(cross(fwd,up));up=unit(cross(right,fwd))
+   fwd[1]-=dt*(sim?.28:.12);fwd=unit(fwd);right=unit(cross(fwd,up));up=unit(cross(right,fwd))
  }
  s.track=unit(velocity)
  s.frame=[right,up,fwd]
@@ -105,8 +109,36 @@ export function air(s,dt,keys,ground,notify){
  s.ice=clamp(s.ice+dt*(s.deice?-.13:wx.snow>.2?.009+wx.snow*.014:(wx.wet>.4&&p[1]>1750)?.016:-.008),0,1)
  if(s.ice>.25&&!s.iceWarn){s.iceWarn=true;notify('ice')}
  let a=keys.x,b=keys.y,yaw=keys.yaw
+ s.gcas=false
  if(s.auto&&(Math.abs(a)+Math.abs(b)+Math.abs(yaw)>.08)){s.auto=false;notify('manual')}
  const local=localPos(p)
+ // Assisted-mode smart flight aids (gentle target tracking, boundary turn-back, and Auto-GCAS)
+ if(!sim&&!s.auto&&!s.onGround){
+  const curEdge=Math.min(p[0],p[2],55680-p[0],55680-p[2])
+  if(curEdge<1600){
+   const toCenter=wrap(Math.atan2(27850-p[0],p[2]-27850)-s.yaw)
+   a=clamp(a+clamp(toCenter*1.1,-.65,.65),-1,1)
+   b=clamp(b+clamp((.08-s.pitch)*1.4,-.1,.45),-1,1)
+  }else if(s.battle&&!heli&&s.battle.target&&Math.abs(a)<.15&&Math.abs(b)<.15){
+   const tg=s.battle.target,q=sub(tg.pos,p),dh=Math.hypot(q[0],q[2])
+   const da=wrap(Math.atan2(q[0],-q[2])-s.yaw)
+   if(Math.abs(da)<.62){
+    const dp=Math.atan2(q[1],Math.max(200,dh))-s.pitch
+    a=clamp(a+clamp(da*.45,-.22,.22),-1,1)
+    b=clamp(b+clamp(dp*.45,-.20,.20),-1,1)
+   }
+  }
+  if(!landing&&!heli){
+   const vx=Math.sin(s.yaw)*s.speed,vz=-Math.cos(s.yaw)*s.speed
+   const aheadH=Math.max(ground(p[0],p[2]),ground(p[0]+vx*1.2,p[2]+vz*1.2),ground(p[0]+vx*2.5,p[2]+vz*2.5))
+   if(p[1]<aheadH+75&&(s.sink>-5||s.agl<55)){
+    s.gcas=true
+    const need=clamp((aheadH+105-p[1])/85,.45,.95)
+    a=clamp(a*.25-clamp(s.bank*1.4,-.9,.9),-1,1)
+    b=clamp(Math.max(b,need),-1,1)
+   }
+  }
+ }
  if(s.auto){
   if(heli){
    const delta=trg?sub(trg,p):[0,0,0],range=Math.hypot(delta[0],delta[2])
@@ -149,7 +181,7 @@ export function air(s,dt,keys,ground,notify){
  s.power=total/s.spools.length
  const response=profile.stick
  s.elev=approach(s.elev,b,(sim?3.76:6.2)*response,dt);s.ail=approach(s.ail,a,(sim?4.2:7.8)*response,dt)
- let turbulence=profile.wind*wx.wet*(Math.sin(t*2.84)+Math.sin(t*1.51)*.5+Math.sin(t*.7)*1.7)
+ let turbulence=profile.wind*(sim?1:.45)*wx.wet*(Math.sin(t*2.84)+Math.sin(t*1.51)*.5+Math.sin(t*.7)*1.7)
  const manualRotor=heli
  if(manualRotor){
   // Arcade rotor handling has separate horizontal and vertical velocity.
@@ -159,19 +191,23 @@ export function air(s,dt,keys,ground,notify){
   s.hop=Math.max(0,(s.hop||0)-dt)
   s.stalled=false;s.alpha=0
   const hover=s.hover||s.hop>0
-  s.speed=approach(s.speed,s.onGround||hover||keys.brake?0:s.power*profile.max,hover?2.35:1.02,dt)
+  s.speed=approach(s.speed,s.onGround||hover||keys.brake?0:s.power*profile.max,hover?2.55:1.15,dt)
   if(s.speed<.002)s.speed=0
-  s.climb=approach(s.climb??-s.sink,s.onGround?0:(s.hop>0?9:0)+s.elev*27,3.8,dt)
-  s.bank=approach(s.bank,s.onGround?0:s.ail*.64,3.6,dt)
-  s.pitch=approach(s.pitch,s.onGround?0:s.elev*.29-.0012*s.speed,3.6,dt)
+  s.climb=approach(s.climb??-s.sink,s.onGround?0:(s.hop>0?9:0)+s.elev*27,Math.abs(b)<.05?5.4:3.8,dt)
+  s.bank=approach(s.bank,s.onGround?0:s.ail*.64,3.8,dt)
+  s.pitch=approach(s.pitch,s.onGround?0:s.elev*.29-.0012*s.speed,3.8,dt)
   s.yaw+=dt*(yaw*.93+s.bank*1.08)*(s.onGround?0:1)
   s.frame=axes(s.yaw,s.pitch,s.bank);s.track=axes(s.yaw)[2]
   s.camLean=s.bank*.62;s.path=0;s.g=1+s.elev*.36
  }else{
  s.climb=null
  const rho=Math.exp(-p[1]/9250),q=s.speed*s.speed*rho
- const vStall=profile.stall*(sim?1.173:1)*(1+s.ice*.43)/Math.sqrt(rho)
+ const vStall=profile.stall*(sim?1.173:1)*(1+s.ice*(sim?.43:.22))/Math.sqrt(rho)
  s.vStall=vStall
+ // Anti-stall auto-throttle floor in assisted mode prevents accidental low-speed crashes
+ if(!sim&&!landing&&!s.onGround&&s.engine&&!keys.brake&&s.speed<vStall*1.25){
+  s.throttle=Math.max(s.throttle,.72)
+ }
  let flow=clamp((s.speed/vStall-.53)*1.85,.1,1)
  const drag=(.79+q*.000134*profile.drag+s.ice*1.96+(s.gear?1.04:0)+(Math.abs(Math.sin(s.bank))*1.13+Math.abs(s.alpha)*8)*profile.bleed+(keys.brake?7*profile.brake:0))
  // Power builds progressively through the upper throttle range.
@@ -201,8 +237,15 @@ export function air(s,dt,keys,ground,notify){
  const floor=inside?18.55:ground(p[0],p[2])+2.07
  s.agl=Math.max(0,p[1]-floor)
  if(s.onGround||p[1]<=floor){
-  if(!inside)s.fail=ground(p[0],p[2])<=3.2?'触及水面':'偏离跑道或触及地形'
-  else if(!s.onGround&&(!s.gear||s.sink>10||s.speed>127||Math.abs(s.bank)>.32))s.fail=!s.gear?'起落架未放下':'接地姿态或速度超出范围'
+  if(!inside){
+   // Shallow terrain/water scrape cushion in assisted mode avoids harsh accidental crashes
+   if(!sim&&!landing&&!s.onGround&&s.sink<28){
+    p[1]=floor+16;s.bank*=.5;s.pitch=Math.max(s.pitch,.14);s.path=Math.max(s.path,.12)
+    s.sink=Math.min(0,s.sink);s.frame=s.track=null;s.gcas=true
+    notify('warn','防撞拉起 · PULL UP')
+   }else s.fail=ground(p[0],p[2])<=3.2?'触及水面':'偏离跑道或触及地形'
+  }
+  else if(!s.onGround&&(!s.gear||s.sink>14||s.speed>152||Math.abs(s.bank)>.46))s.fail=!s.gear?'起落架未放下':'接地姿态或速度超出范围'
   else{
    if(!s.onGround){notify('touch');s.hover=false;s.brake=true;s.throttle=0;s.touch=s.sink}
    s.onGround=true;s.path=0;s.frame=s.track=null;p[1]=18.55
@@ -212,13 +255,13 @@ export function air(s,dt,keys,ground,notify){
  if(p[0]<60||p[0]>55580||p[2]<60||p[2]>55580)s.fail='飞出本次开放空域'
  // The play area ceiling must never overwrite the attitude basis.
  if(p[1]>13000){p[1]=13000;s.sink=Math.max(0,s.sink)}
- if(!s.battle&&!s.fail&&trg&&!landing&&dist(trg,p)<(s.id===2&&s.index===0?485:630)){
+ if(!s.battle&&!s.fail&&trg&&!landing&&dist(trg,p)<(s.id===2&&s.index===0?540:720)){
   s.index++;notify('gate')
   if(s.index===points.length){if(s.id===4){s.auto=false;notify('planned')}else{s.done=true;notify('finish')}}
  }
  let ahead=ground(p[0]+Math.sin(s.yaw)*s.speed*3,p[2]-Math.cos(s.yaw)*s.speed*3)
  let edge=Math.min(p[0],p[2],55680-p[0],55680-p[2])
- let alert=s.onGround?'':s.stalled?'失速 · STALL':edge<2600?'接近空域边界':s.ice>.48&&!s.deice?'机翼结冰 · 按 I 除冰':(!landing&&t>3&&p[1]-ahead-3*s.sink<87)?'拉起 · PULL UP':''
+ let alert=s.onGround?'':s.gcas?'防撞辅助 · AUTO GCAS':s.stalled?'失速 · STALL':edge<2600?'接近空域边界':s.ice>.48&&!s.deice?'机翼结冰 · 按 I 除冰':(!landing&&t>3&&p[1]-ahead-3*s.sink<87)?'拉起 · PULL UP':''
  if(alert&&alert!==s.warning&&t-(s.lastWarn||-5)>3){notify('warn',alert);s.lastWarn=t}s.warning=alert
  if(s.fail)notify('crash')
 }

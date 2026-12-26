@@ -6,18 +6,18 @@ export const sorties=['联合行动','空中截击','海陆突击']
 export const airframes=['Su-27','Su-31','F-14','F-15','F-5E','F-16']
 export const types=['F-16V','AH-64','F-35A','AC-130J','IDF','Su-27','J-11B']
 const weapon=(name,role,mode,power,delay,range)=>({name,role,mode,power,delay,range})
-const aa=weapon('AIM-120','空空','missile',75,1.65,11200)
-const ir=weapon('AIM-9X','空空','missile',61,1.08,7300)
-const hell=weapon('AGM-114','对地','missile',84,1.14,9600)
-const cannon=weapon('M61A1 · 20 mm','通用','gun',10,.083,3400)
+const aa=weapon('AIM-120','空空','missile',95,1.15,13500)
+const ir=weapon('AIM-9X','空空','missile',78,.78,9200)
+const hell=weapon('AGM-114','对地','missile',105,.85,11500)
+const cannon=weapon('M61A1 · 20 mm','通用','gun',15,.068,4600)
 export const racks=[
- [aa,ir,weapon('AGM-65','对地','missile',98,1.44,10300),weapon('AGM-84','反舰','missile',195,2.3,14800),cannon],
- [hell,weapon('Hydra 70','对地','rocket',25,.18,5300),weapon('M230 · 30 mm','通用','gun',16,.14,4700)],
- [aa,ir,weapon('GBU-31','对地','bomb',185,2.2,8500),weapon('GAU-22/A · 25 mm','通用','gun',13,.104,3600)],
- [weapon('GAU-23/A · 30 mm','通用','gun',18,.125,6400),weapon('105 mm 榴弹炮','对地','shell',154,1.75,7850),hell,weapon('AGM-176','对地','missile',108,1.52,10100)],
- [weapon('天剑 II','空空','missile',78,1.63,11000),weapon('天剑 I','空空','missile',61,1.02,6900),weapon('AIM-9P4','空空','missile',57,.94,6500),weapon('万剑弹','对地','bomb',163,2.18,9300),cannon],
- [weapon('R-27R','空空','missile',82,1.72,11200),weapon('R-73','空空','missile',65,1.06,7600),weapon('S-8','对地','rocket',30,.19,5700),weapon('GSh-30-1 · 30 mm','通用','gun',17,.113,3850)],
- [weapon('PL-12','空空','missile',77,1.49,11100),weapon('PL-8','空空','missile',61,1.01,7500),weapon('低阻航弹','对地','bomb',184,2.06,8600),weapon('30 mm 机炮','通用','gun',16,.105,3850)]
+ [aa,ir,weapon('AGM-65','对地','missile',124,1.08,12600),weapon('AGM-84','反舰','missile',245,1.72,18000),cannon],
+ [hell,weapon('Hydra 70','对地','rocket',32,.135,6500),weapon('M230 · 30 mm','通用','gun',20,.105,5800)],
+ [aa,ir,weapon('GBU-31','对地','bomb',230,1.65,10400),weapon('GAU-22/A · 25 mm','通用','gun',17,.08,4400)],
+ [weapon('GAU-23/A · 30 mm','通用','gun',23,.095,7800),weapon('105 mm 榴弹炮','对地','shell',195,1.32,9600),hell,weapon('AGM-176','对地','missile',135,1.14,12300)],
+ [weapon('天剑 II','空空','missile',98,1.22,13400),weapon('天剑 I','空空','missile',78,.76,8400),weapon('AIM-9P4','空空','missile',72,.70,7900),weapon('万剑弹','对地','bomb',205,1.64,11300),cannon],
+ [weapon('R-27R','空空','missile',102,1.29,13600),weapon('R-73','空空','missile',82,.80,9300),weapon('S-8','对地','rocket',38,.145,7000),weapon('GSh-30-1 · 30 mm','通用','gun',22,.085,4700)],
+ [weapon('PL-12','空空','missile',96,1.12,13500),weapon('PL-8','空空','missile',78,.76,9200),weapon('低阻航弹','对地','bomb',230,1.55,10500),weapon('30 mm 机炮','通用','gun',21,.08,4700)]
 ]
 const {sin,cos,hypot,abs,min,max,atan2,PI}=Math
 const clamp=(x,l,h)=>min(h,max(l,x))
@@ -43,16 +43,16 @@ const live=e=>e.hp>0&&e.active
 export const valid=(w,e)=>w.role==='通用'||(w.role==='反舰'?e.kind===4:w.role==='空空'?e.air:!e.air)
 export function setup(s,scenario,level,height){
  const b=s.battle={level,scenario,hp:100,score:0,kills:0,ammo:racks[s.craft],slot:0,
-  enemies:[],shots:[],effects:[],plumes:[],cool:[],lock:0,flare:0,guard:0,damage:0,feedback:'',timer:0,queue:0,serial:0}
+  enemies:[],shots:[],effects:[],plumes:[],cool:[],lock:0,flare:0,guard:0,damage:0,feedback:'',timer:0,queue:0,serial:0,lastHit:-10}
  s.m={...s.m,name:sorties[scenario]};s.points=[];s.index=0;s.bank=0;s.yaw=s.craft===3?-PI/2:PI-.13
  s.pos=[7400,1230,s.craft===3?24500:23300];s.auto=true;s.autoUsed=true;s.deice=true;s.intro=0
  s.agl=s.pos[1]-height(s.pos[0],s.pos[2]);s.warning=''
  function add(kind,name,pos,hp,air=false){
   const id=b.enemies.length
-  b.enemies.push({id,kind,name,pos,hp,max:hp,air,active:!air,heading:0,bank:0,pitch:0,home:pos.slice(),wait:3+(id%5)*1.26})
+  b.enemies.push({id,kind,name,pos,hp,max:hp,air,active:!air,heading:0,bank:0,pitch:0,home:pos.slice(),wait:3.8+(id%5)*1.4})
  }
- if(scenario!==2)airframes.forEach((name,i)=>add(i+5,name,[7660+((i*1131)%3600)-i*604,1180+(i%3)*214,25000+672*i],[93,42,110,101,67,83][i],true))
- if(scenario!==1)groundTypes.forEach((name,i)=>add(i,name,anchor(i,height),[104,151,134,113,122][i]))
+ if(scenario!==2)airframes.forEach((name,i)=>add(i+5,name,[7660+((i*1131)%3600)-i*604,1180+(i%3)*214,25000+672*i],[74,34,88,82,54,66][i],true))
+ if(scenario!==1)groundTypes.forEach((name,i)=>add(i,name,anchor(i,height),[84,120,108,90,96][i]))
  waves(b);select(s,b.enemies.find(live))
 }
 function waves(b){
@@ -87,7 +87,7 @@ export function command(s,cmd,sound){
    if(matches.length){b.target=matches[0];b.impact=null}
   }
  }else if(cmd==='decoy'&&b.flare<=0){
-  b.flare=[5,7,9][b.level];b.guard=2.55;sound('flare')
+  b.flare=[3.5,5,6.5][b.level];b.guard=3.6;sound('flare')
   for(const q of b.shots)if(q.hostile)q.miss=true
   // Real 3D physical magnesium flare decoy salvo (Angel Wing dual-fan on AC-130J)
   // Uses realistic high-speed forward momentum + wide lateral/downward ejection so flares bloom dramatically in frame!
@@ -136,7 +136,7 @@ function check(s,b,w,e){
   const side=s.craft===3&&['gun','shell'].includes(w.mode)
   const yaw=wrap(bearing(s.pos,e.pos)-s.yaw+(side?PI/2:0))
   const tilt=Math.asin(clamp((e.pos[1]-s.pos[1])/max(1,d),-1,1))
-  if(abs(yaw)>(side?1.33:s.craft===1?1.24:w.mode==='gun'?.24:.96)||abs(tilt-s.pitch)>(side?1.46:w.mode==='gun'?.42:1.28))return side?'目标置于左舷':'转向目标'
+  if(abs(yaw)>(side?1.55:s.craft===1?1.48:w.mode==='gun'?.52:1.32)||abs(tilt-s.pitch)>(side?1.58:s.craft===1?1.48:w.mode==='gun'?.72:1.48))return side?'目标置于左舷':'转向目标'
  }
  return ''
 }
@@ -155,7 +155,7 @@ function launch(s,e,w,hostile,miss=false){
   source=station(e,mount)
  }
  const dest=(hostile?s:e).pos
- const d=distance(source,dest),duration=hostile?(gun?1.15:3.25):clamp(d/(gun?5300:w.mode==='missile'?2250:1870),gun?.13:.45,gun?.78:3.85)
+ const d=distance(source,dest),duration=hostile?(gun?1.25:3.5):clamp(d/(gun?6200:w.mode==='missile'?2750:2200),gun?.11:.36,gun?.68:3.35)
  const motor=w.mode==='missile'||w.mode==='rocket'
  const plume=motor?{id,hostile,small:w.mode==='rocket',samples:[{p:source,t:s.elapsed}],last:s.elapsed}:null
  if(plume)b.plumes.push(plume)
@@ -209,10 +209,12 @@ export function advance(s,dt,held,height,sound){
   if(t>=b.outro){s.done=true;sound('finish')}
   return
  }
+ // Passive hull auto-repair after avoiding damage briefly (keeps combat forgiving & fun)
+ if(b.hp>0&&b.hp<100&&t-(b.lastHit??-10)>4.5)b.hp=min(100,b.hp+dt*2.2)
  for(const e of b.enemies){
   if(!live(e))continue
   if(e.air){
-   e.cover=(l>0&&e.kind!==6&&(t*1.2+e.id*3)%12<l*1.22&&t>3)?1:0
+   e.cover=(l>0&&e.kind!==6&&(t*1.0+e.id*3)%16<l*.75&&t>5)?1:0
    const i=e.kind-5,agility=[.34,.83,.23,.29,.43,.39][i]
    let aim=bearing(e.pos,s.pos)+.48*sin(t*.47+i)
    if(distance(s.pos,e.pos)<530||i===1)aim=e.heading+.64*sin(t*.67+1)+.28
@@ -232,16 +234,28 @@ export function advance(s,dt,held,height,sound){
   e.wait-=dt*(1+l*.13)
   if(e.wait<=0&&(!e.air||abs(wrap(bearing(e.pos,s.pos)-e.heading))<1.35)&&d<(e.kind===0?3500:7800)){
    const gun=e.kind===0||e.kind===4||e.air&&b.serial%3===2
-   const misses=((e.id*37+Math.floor(t*10)*13)%100)<[53,30,13][l]
-   launch(s,e,{mode:gun?'gun':'missile',power:(gun?6:12)*[.65,1,1.42][l]},true,misses)
-   e.wait=(gun?4.2:8.2)*[1.42,1,.73][l]+(e.id%3)*.63
+   const misses=((e.id*37+Math.floor(t*10)*13)%100)<[70,48,28][l]
+   launch(s,e,{mode:gun?'gun':'missile',power:(gun?4:8)*[.55,.85,1.15][l]},true,misses)
+   e.wait=(gun?5.6:10.8)*[1.55,1.15,.85][l]+(e.id%3)*.8
    if(!gun)sound('incoming')
   }
  }
- const w=b.ammo[b.slot],e=b.target,reason=check(s,b,w,e)
+ let w=b.ammo[b.slot],e=b.target,reason=check(s,b,w,e)
+ // Smart auto-switch weapon on fire if the currently selected slot is incompatible with target
+ if((held||b.queue>0)&&reason==='切换武器'&&e&&live(e)){
+  const ix=b.ammo.findIndex(v=>valid(v,e)&&v.role!=='通用')
+  const pick=ix<0?b.ammo.findIndex(v=>valid(v,e)):ix
+  if(pick>=0){b.slot=pick;w=b.ammo[b.slot];reason=check(s,b,w,e);say(b,'已切换  '+w.name,.85)}
+ }
  b.reason=reason
  const prev=b.lock
- b.lock=reason?0:min(1,b.lock+dt/(w.mode==='gun'?.08:w.mode==='rocket'?.26:.56+.13*l))
+ if(!reason){
+  b.lock=min(1,b.lock+dt/(w.mode==='gun'?.04:w.mode==='rocket'?.14:.30+.07*l))
+ }else if(reason==='转向目标'||reason==='目标置于左舷'||reason==='距离过远'){
+  b.lock=max(0,b.lock-dt*1.25)
+ }else{
+  b.lock=0
+ }
  if(prev<1&&b.lock===1)sound('locked')
  if((held||b.queue>0)&&(b.cool[b.slot]||0)<=t){
   if(b.lock===1){
@@ -252,7 +266,7 @@ export function advance(s,dt,held,height,sound){
   if(s.fail||s.done||b.outro)return false
   q.age+=dt
   const u=min(1,q.age/q.duration)
-  if(q.hostile&&(b.guard>0||(!s.auto&&u>.48&&(Math.abs(s.g)>3.2||Math.abs(s.bank)>1.18))))q.miss=true
+  if(q.hostile&&(b.guard>0||(!s.auto&&u>.42&&(Math.abs(s.g)>2.2||Math.abs(s.bank)>.85))))q.miss=true
   const dst=q.miss?q.end:(q.hostile?s:q.target).pos
   if(!q.trail.length||distance(q.pos,q.trail.at(-1))>18){
    q.trail.push(q.pos.slice());if(q.trail.length>8)q.trail.shift()
@@ -279,7 +293,7 @@ export function advance(s,dt,held,height,sound){
   if(u<1)return true
   if(q.miss)return false
   if(q.hostile){
-   b.hp=max(0,b.hp-q.power);b.damage=.48;sound('hit')
+   b.hp=max(0,b.hp-q.power);b.damage=.48;b.lastHit=t;sound('hit')
    if(!b.hp&&!s.done)s.fail='机体损毁'
   }else if(live(q.target)){
    const v=q.target
