@@ -4,7 +4,9 @@ import {precipitation,squall} from './weather.js'
 import {fleet} from './fleet.js'
 import {accelerate} from './gpu.js'
 import {build} from './model.js'
-export const D=Math.PI/180, E=27.2, field=[615*E,16.24,1258*E],strip=-22.5*D
+import {getRegion, setActiveRegion, getField, getStrip, getFieldAxes, runPos, localPos} from './regions.js'
+export {runPos, localPos}
+export const D=Math.PI/180, E=27.2, field=getField(0), strip=getStrip(0), fieldAxes=getFieldAxes(0)
 export const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],mul=(a,k)=>a.map(x=>x*k),clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 const {cos:C,sin:S,PI}=Math
 export function axes(a,p=0,b=0){
@@ -12,9 +14,6 @@ export function axes(a,p=0,b=0){
  return [add(mul(r,C(b)),mul(u,-S(b))),add(mul(u,C(b)),mul(r,S(b))),f]
 }
 const place=(org,ax,x,y,z)=>add(org,add(mul(ax[0],x),add(mul(ax[1],y),mul(ax[2],-z))))
-export const fieldAxes=axes(strip)
-export const runPos=(d,y=2.3,x=0)=>place(field,fieldAxes,x,y,d)
-export const localPos=pos=>fieldAxes.map(v=>dot(sub(pos,field),v))
 const maxVortex=(s,rain,mist)=>Math.max(clamp((Math.abs(s.g||1)-1.65)/2.2,0,1),clamp((Math.abs(s.alpha||0)-.09)/.14,0,1),rain*.62,mist*.48)
 const expShock=(age,dist,scale=1)=>Math.exp(-age*6.2)*scale*.011/(1+dist/420)
 export async function world(canvas,progress){
@@ -53,6 +52,8 @@ export async function world(canvas,progress){
   else {let o=new Uint16Array(b,e.buf(2),2048**2);for(let i=0;i<o.length;i++)o[i]=a[4*i]*256+a[4*i+1]}
  }
  read(land,1);read(heights,2);read(sky,3,1024);read(stone,8);read(relief,10);read(waves,11);read(cliffs,12);read(foliage,13);read(soil,14);read(plants,15);e.swells()
+ const regionCache=new Map([[0,{land,heights,relief}]])
+ let curRegion=0
  off.width=off.height=1024;oc.drawImage(land,0,0,1024,1024)
  const effects=ordnanceFX(await ready),mesh=new Float32Array(b,e.buf(5),1900000)
  const groups=build(e),matrix=new Float32Array(b,e.buf(6),16)
@@ -300,7 +301,8 @@ export async function world(canvas,progress){
   matrix.set([...eye,...ca.flat()]);let trees=e.scatter(ratio,tm)
   if(gpu&&!gpu.begin(w,h,focus*k,eye,ca,tm,wet,sunset,mist,sunlight,strength,sub(pos,eye),trees,plane,rain,snow,flash,dynLights)){gpu.remove();gpu=null}
   if(!gpu){matrix.set([...eye,...ca.flat()]);e.start(w,h,focus*k,tm,wet,sunset,mist);e.terrain(sc<.75?1:0);e.drawGrove()}
-  if(Math.hypot(...sub(pos,field))<24000)draw('field',field,fieldAxes)
+  const curField=getField(curRegion),curAxes=getFieldAxes(curRegion)
+  if(Math.hypot(...sub(pos,curField))<24000)draw('field',curField,curAxes)
   if(s.battle){
    for(const foe of s.battle.enemies)if(foe.hp&&foe.active)
     draw('unit'+foe.kind,foe.pos,axes(foe.heading,foe.pitch,foe.bank))
@@ -523,5 +525,26 @@ export async function world(canvas,progress){
    const img=new Image;img.src='p'+i+'-'+side+'.webp';await img.decode();return img
   })).then(frames=>{if(requested===i)decks.set(i,frames)}).catch(e=>{if(requested===i)loading=null;throw e})
  }
- return {identify,decks,prepare,plates,sky,frame,project,copyFrame,ground:e.height,map:off,ctx,fast:()=>!!gpu}
+ async function setRegion(id,onProgress=()=>{}){
+  if(id===curRegion)return
+  const reg=getRegion(id)
+  let pack=regionCache.get(id)
+  if(!pack){
+   let done=0
+   const loadImg=async src=>{
+    const o=new Image;o.src=src;await o.decode()
+    onProgress(reg.loading+'　'+(++done)+' / 3')
+    return o
+   }
+   const [rLand,rHeights,rRelief]=await Promise.all([loadImg(reg.assets.land),loadImg(reg.assets.heights),loadImg(reg.assets.relief)])
+   pack={land:rLand,heights:rHeights,relief:rRelief}
+   regionCache.set(id,pack)
+  }
+  onProgress('切换地形与航线')
+  read(pack.land,1);read(pack.heights,2);read(pack.relief,10);e.swells()
+  off.width=off.height=1024;oc.drawImage(pack.land,0,0,1024,1024)
+  if(gpu)gpu.setTerrain(id,new Uint8Array(b,e.buf(1),4096*4096*4),new Uint16Array(b,e.buf(2),2048*2048),new Uint8Array(b,e.buf(10),2048*2048*4))
+  setActiveRegion(id);curRegion=id
+ }
+ return {setRegion,identify,decks,prepare,plates,sky,frame,project,copyFrame,ground:e.height,map:off,ctx,fast:()=>!!gpu}
 }

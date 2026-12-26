@@ -22,7 +22,7 @@ uniform vec2 proj;
 uniform vec4 weather;
 uniform sampler2D heights,alps,stone,sky,paint;
 uniform sampler2D relief,wave,cliffs,leaves,earth,plants;
-uniform int kind,variant,linearOut;
+uniform int kind,variant,linearOut,region;
 uniform vec3 precip;
 uniform sampler2D finishMap,understory;
 uniform vec4 dynPos[4];
@@ -424,8 +424,8 @@ void main(){
    }
    if(bank<0.){
     // Photorealistic Fjord / Lake / River / Ocean water
-    bool river=q.x>16075.&&q.y>34000.,lake=q.x>24752.&&q.y<21760.;
-    bool sea=!river&&!lake&&(q.x<8980.||q.y<22032.);
+    bool river=region==0&&q.x>16075.&&q.y>34000.,lake=region==0&&q.x>24752.&&q.y<21760.;
+    bool sea=region==1||(!river&&!lake&&(q.x<8980.||q.y<22032.));
     float edge=textureLod(relief,mUV+.5/2048.,0.).a*433.5;
     float basin=clamp((edge-9.)/(river?134.:sea?288.:209.),0.,1.);
     float t=tm*(river?9.6:sea?2.15:lake?.42:.86),scale=river?7.35:sea?2.35:lake?4.22:3.82;
@@ -500,8 +500,10 @@ void main(){
     vec2 uv=vec2(2.8*xy.x+.16*xy.y,3.3*xy.y-.41*xy.x)/1024.;
     vec2 grainUV=vec2(xy.x,xy.y+xy.x*.153)/1024.;
     vec2 micro=grainUV*16.;
-    float coast=clamp((12.-h+tidal*2.)*.185,0.,1.);
+    float coast=region==0?clamp((12.-h+tidal*2.)*.185,0.,1.):clamp((6.8-h+tidal*1.2)*.35,0.,1.);
     bool wall=ny<.83||h>1400.,turf=(albedo.g>albedo.r*1.06||cover>.44)&&coast<=0.;
+    bool urban=region==1&&cover<.22&&ny>.93&&coast<=0.;
+    if(urban)turf=false;
     float moss=clamp((bank-.62)*.52,0.,1.)*clamp(1.28*cover+tidal-.092,0.,1.);
     if(coast>0.)albedo=mix(albedo,toLin(vec3(.45,.41,.33)-moss*vec3(.12,.04,.14)),coast)*(1.-vec3(.32,.26,.18)*clamp((2.45-bank)*.46,0.,1.));
     float rock=max(cliff,clamp((h-1130.)*.0026,0.,1.))*(1.-clamp((albedo.r-.38)*2.5,0.,1.));
@@ -523,17 +525,17 @@ void main(){
     float avg=wall?.125:turf?.185:.125;
     float texL=dot(aTex,vec3(.3,.59,.11))+dot(bTex,vec3(.3,.59,.11))-avg*2.;
     // Blend photographic RGB texture variation into macro terrain albedo up close
-    float closeBlend=clamp(1.-d/3800.,0.,1.)*(wall?.46:turf?.34:.40);
+    float closeBlend=clamp(1.-d/3800.,0.,1.)*(urban?.14:wall?.46:turf?.34:.40);
     albedo=mix(albedo,mix(aTex,bTex,.45)*(albedo/max(vec3(avg),vec3(.08))),closeBlend*.48);
-    float firn=clamp((h-1350.)/360.,0.,1.)*clamp((ny-.44)*3.2+texL*2.2,0.,1.)*clamp((.62-albedo.r)/.38,0.,1.);
+    float firn=region==0?clamp((h-1350.)/360.,0.,1.)*clamp((ny-.44)*3.2+texL*2.2,0.,1.)*clamp((.62-albedo.r)/.38,0.,1.):0.;
     vec3 snowBase=vec3(.78,.85,.94);
     albedo=mix(albedo,snowBase,firn*.72);
-    float detail=clamp(1.+texL*1.8*(.85+cliff*.28)*clamp(1.-d*.00009,0.,1.),.48,1.55);
+    float detail=urban?clamp(1.+texL*.75*clamp(1.-d*.00009,0.,1.),.82,1.18):clamp(1.+texL*1.8*(.85+cliff*.28)*clamp(1.-d*.00009,0.,1.),.48,1.55);
     float ao=(.72-((1.-ny)*.36+cover*.08)*.42)*(1.-storm*.18);
     vec3 skyAmb=mix(vec3(.28,.40,.62),vec3(.36,.28,.29),dusk*.65)*ao;
     vec3 sunCol=mix(vec3(1.52,1.38,1.12),vec3(2.05,.82,.36),dusk)*light;
     // Alpine snow subsurface cool blue shadow bounce
-    float snowMask=clamp(max(firn,smoothstep(.42,.74,albedo.r)*smoothstep(.35,.7,ny)),0.,1.);
+    float snowMask=region==0?clamp(max(firn,smoothstep(.42,.74,albedo.r)*smoothstep(.35,.7,ny)),0.,1.):0.;
     skyAmb+=snowMask*vec3(.06,.11,.20)*(1.-direct);
     vec3 lit=albedo*detail*(skyAmb+sunCol*(direct*.96+.08));
     // Wet cliff / shoreline rock PBR specular glint
@@ -854,7 +856,7 @@ export function accelerate(main,engine,groups){
 
  g.useProgram(program)
  const loc=k=>g.getUniformLocation(program,k)
- const L=Object.fromEntries(['precip','variant','kind','eye','origin','axes','model','proj','weather','strength','centre','sunFrame','useGpuShadow','linearOut'].map(k=>[k,loc(k)]))
+ const L=Object.fromEntries(['precip','variant','kind','eye','origin','axes','model','proj','weather','strength','centre','sunFrame','useGpuShadow','linearOut','region'].map(k=>[k,loc(k)]))
  L.dynPos=loc('dynPos[0]')||loc('dynPos')
  L.dynCol=loc('dynCol[0]')||loc('dynCol')
  const zeroDyn=new Float32Array(16)
@@ -889,10 +891,10 @@ export function accelerate(main,engine,groups){
  texture(3,'paint',bytes(4,2048*2048*4),2048,2048,true,false,g.CLAMP_TO_EDGE,g.CLAMP_TO_EDGE)
  const dem=new Uint16Array(buffer,engine.buf(2),2048**2),heights=new Uint8Array(dem.length*4)
  for(let i=0;i<dem.length;i++){heights[i*4]=dem[i]>>8;heights[i*4+1]=dem[i]&255}
- texture(4,'heights',heights,2048,2048,false,false,g.CLAMP_TO_EDGE,g.CLAMP_TO_EDGE)
+ const heightsTex=texture(4,'heights',heights,2048,2048,false,false,g.CLAMP_TO_EDGE,g.CLAMP_TO_EDGE)
  const shadow=bytes(9,512*512*4)
  const legacyShadowTex=texture(5,'shadowMap',shadow,512,512,false,false,g.CLAMP_TO_EDGE,g.CLAMP_TO_EDGE)
- texture(6,'relief',bytes(10,2048**2*4),2048,2048,true,false,g.CLAMP_TO_EDGE,g.CLAMP_TO_EDGE)
+ const reliefTex=texture(6,'relief',bytes(10,2048**2*4),2048,2048,true,false,g.CLAMP_TO_EDGE,g.CLAMP_TO_EDGE)
  texture(7,'wave',bytes(11,512**2*4),512,512,true,false,g.REPEAT,g.REPEAT)
  for(const [k,v] of ['cliffs','leaves','earth'].entries())texture(8+k,v,bytes(12+k,1024**2*4),1024,1024,true,false,g.REPEAT,g.REPEAT)
  texture(11,'plants',bytes(15,2048**2*4),2048,2048,true,false,g.CLAMP_TO_EDGE,g.CLAMP_TO_EDGE)
@@ -1045,9 +1047,24 @@ export function accelerate(main,engine,groups){
  if(g.getError()!==g.NO_ERROR)return
  canvas.id='graphics';main.before(canvas)
  const emptyVA=g.createVertexArray()
- let curW=0,curH=0,frameUsedShadow=false,curDusk=0
+ let curW=0,curH=0,frameUsedShadow=false,curDusk=0,curRegion=0
 
  return {
+  setTerrain(regionId,alpsBytes,demUint16,reliefBytes){
+   curRegion=regionId;gx=-1;gz=-1
+   g.activeTexture(g.TEXTURE1);g.bindTexture(g.TEXTURE_2D,alpsTex)
+   g.texImage2D(g.TEXTURE_2D,0,g.RGBA,4096,4096,0,g.RGBA,g.UNSIGNED_BYTE,alpsBytes)
+   g.generateMipmap(g.TEXTURE_2D)
+   if(anisoExt&&maxAniso>1)g.texParameterf(g.TEXTURE_2D,anisoExt.TEXTURE_MAX_ANISOTROPY_EXT,maxAniso)
+   for(let i=0;i<demUint16.length;i++){heights[i*4]=demUint16[i]>>8;heights[i*4+1]=demUint16[i]&255}
+   g.activeTexture(g.TEXTURE4);g.bindTexture(g.TEXTURE_2D,heightsTex)
+   g.texSubImage2D(g.TEXTURE_2D,0,0,0,2048,2048,g.RGBA,g.UNSIGNED_BYTE,heights)
+   g.activeTexture(g.TEXTURE6);g.bindTexture(g.TEXTURE_2D,reliefTex)
+   g.texImage2D(g.TEXTURE_2D,0,g.RGBA,2048,2048,0,g.RGBA,g.UNSIGNED_BYTE,reliefBytes)
+   g.generateMipmap(g.TEXTURE_2D)
+   if(anisoExt&&maxAniso>1)g.texParameterf(g.TEXTURE_2D,anisoExt.TEXTURE_MAX_ANISOTROPY_EXT,maxAniso)
+   g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,skyTex)
+  },
   shadowBegin(sunlight,originPos){
    frameUsedShadow=false
    if(!gpuShadowReady||g.isContextLost())return false
@@ -1089,6 +1106,7 @@ export function accelerate(main,engine,groups){
    g.activeTexture(g.TEXTURE14);g.bindTexture(g.TEXTURE_2D,gpuShadowTex)
    g.uniform1i(L.useGpuShadow,frameUsedShadow?1:0)
    g.uniform1i(L.linearOut,usePost?1:0)
+   g.uniform1i(L.region,curRegion)
    g.uniform1i(L.variant,variant);g.uniform3f(L.precip,rain,snow,flash)
    g.uniformMatrix3fv(L.sunFrame,false,sunlight);g.uniform1f(L.strength,strength);g.uniform3fv(L.centre,centre)
    g.uniform3fv(L.eye,eye);g.uniformMatrix3fv(L.axes,false,ca.flat())

@@ -1,6 +1,7 @@
 import {markers} from './combat-view.js'
 import {deck} from './deck.js'
-import {D,field,sub,clamp} from './world.js'
+import {getField,getStrip,getRegion} from './regions.js'
+import {D,sub,clamp} from './world.js'
 import {km,dist,clock} from './flight.js'
 const {sin:S,cos:C,PI}=Math,amber='#ffba37',white='#f5fbff',dark='rgba(3,22,37,.62)',mint='#89ffd8'
 const hd=a=>(Math.round(a/D)%360+360)%360
@@ -77,8 +78,9 @@ function map(s,w,x,y,size,mini){
  for(let d=0;d<55706;d+=gap){
   line([[0,d],[55705,d]],'#d2e6fc40',.7/k);line([[d,0],[d,55705]],'#d2e6fc40',.7/k)
  }
- p.save();p.translate(field[0],field[2]);p.rotate(-22.5*D);rect(-1.6/k,-1340,3.2/k,2680,white);p.restore()
- if(!mini)label('机场',field[0]+24/k,field[2],14/k,white)
+ const curField=getField(s.region),curStrip=getStrip(s.region)
+ p.save();p.translate(curField[0],curField[2]);p.rotate(curStrip);rect(-1.6/k,-1340,3.2/k,2680,white);p.restore()
+ if(!mini)label(getRegion(s.region).airportLabel,curField[0]+24/k,curField[2],14/k,white)
  let points=[s.pos,...s.points.slice(s.index)].map(v=>[v[0],v[2]])
  if(points.length>1){
   line(points,'#112532ac',4/k);line(points,amber,2.2/k,false,[6/k,4/k])

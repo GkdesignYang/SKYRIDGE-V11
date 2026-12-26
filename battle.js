@@ -1,4 +1,5 @@
 import {station,muzzle,redGuns} from './stations.js'
+import {getRegion} from './regions.js'
 export {station} from './stations.js'
 // Original arcade simulation. These are balance values, not flight or weapon data.
 export const levels=['低','中','高']
@@ -25,8 +26,8 @@ const wrap=a=>atan2(sin(a),cos(a))
 export const distance=(a,b)=>hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
 const bearing=(a,b)=>atan2(b[0]-a[0],a[2]-b[2])
 const groundTypes=['高射炮阵地','防空导弹基地','储油中心','部队集结地','巡逻艇']
-const pads=[[5650,29300],[8020,31100],[10000,28100],[5620,27100],[8580,25150]]
-function anchor(i,height){
+const defaultPads=[[5650,29300],[8020,31100],[10000,28100],[5620,27100],[8580,25150]]
+function anchor(i,height,pads=defaultPads){
  const [x,z]=pads[i]
  let best,loss=Infinity
  for(let a=-550;a<=550;a+=50)for(let b=-550;b<=550;b+=50){
@@ -42,17 +43,19 @@ function anchor(i,height){
 const live=e=>e.hp>0&&e.active
 export const valid=(w,e)=>w.role==='通用'||(w.role==='反舰'?e.kind===4:w.role==='空空'?e.air:!e.air)
 export function setup(s,scenario,level,height){
- const b=s.battle={level,scenario,hp:100,score:0,kills:0,ammo:racks[s.craft],slot:0,
+ const bt=getRegion(s.region||0).battle
+ const b=s.battle={level,scenario,center:bt.center,hp:100,score:0,kills:0,ammo:racks[s.craft],slot:0,
   enemies:[],shots:[],effects:[],plumes:[],cool:[],lock:0,flare:0,guard:0,damage:0,feedback:'',timer:0,queue:0,serial:0,lastHit:-10}
  s.m={...s.m,name:sorties[scenario]};s.points=[];s.index=0;s.bank=0;s.yaw=s.craft===3?-PI/2:PI-.13
- s.pos=[7400,1230,s.craft===3?24500:23300];s.auto=true;s.autoUsed=true;s.deice=true;s.intro=0
+ s.pos=(s.craft===3?bt.startAc130:bt.start).slice();s.auto=true;s.autoUsed=true;s.deice=true;s.intro=0
  s.agl=s.pos[1]-height(s.pos[0],s.pos[2]);s.warning=''
  function add(kind,name,pos,hp,air=false){
   const id=b.enemies.length
   b.enemies.push({id,kind,name,pos,hp,max:hp,air,active:!air,heading:0,bank:0,pitch:0,home:pos.slice(),wait:3.8+(id%5)*1.4})
  }
- if(scenario!==2)airframes.forEach((name,i)=>add(i+5,name,[7660+((i*1131)%3600)-i*604,1180+(i%3)*214,25000+672*i],[74,34,88,82,54,66][i],true))
- if(scenario!==1)groundTypes.forEach((name,i)=>add(i,name,anchor(i,height),[84,120,108,90,96][i]))
+ const [ax0,az0]=bt.airOrigin
+ if(scenario!==2)airframes.forEach((name,i)=>add(i+5,name,[ax0+((i*1131)%3600)-i*604,1180+(i%3)*214,az0+672*i],[74,34,88,82,54,66][i],true))
+ if(scenario!==1)groundTypes.forEach((name,i)=>add(i,name,anchor(i,height,bt.pads),[84,120,108,90,96][i]))
  waves(b);select(s,b.enemies.find(live))
 }
 function waves(b){
@@ -121,10 +124,11 @@ export function command(s,cmd,sound){
 }
 // The flight assistant follows a game orbit. Pitch and roll inputs release it.
 export function patrol(s){
- const x=s.pos[0]-7400,z=s.pos[2]-27700,r=hypot(x,z)||1
+ const [cx,cz]=s.battle?.center||[7400,27700]
+ const x=s.pos[0]-cx,z=s.pos[2]-cz,r=hypot(x,z)||1
  const a=atan2(z,x)-clamp(1250/r,.22,.89)
  const radius=clamp(r,2880,3520)
- return [7400+cos(a)*radius,1260,27700+sin(a)*radius]
+ return [cx+cos(a)*radius,1260,cz+sin(a)*radius]
 }
 function check(s,b,w,e){
  if(!e||!live(e)||b.impact?.until>s.elapsed)return '搜索中'
@@ -218,7 +222,8 @@ export function advance(s,dt,held,height,sound){
    const i=e.kind-5,agility=[.34,.83,.23,.29,.43,.39][i]
    let aim=bearing(e.pos,s.pos)+.48*sin(t*.47+i)
    if(distance(s.pos,e.pos)<530||i===1)aim=e.heading+.64*sin(t*.67+1)+.28
-   if(hypot(e.pos[0]-7400,e.pos[2]-27700)>5500)aim=bearing(e.pos,[7400,0,27700])
+   const [cx,cz]=b.center||[7400,27700]
+   if(hypot(e.pos[0]-cx,e.pos[2]-cz)>5500)aim=bearing(e.pos,[cx,0,cz])
    const turn=clamp(wrap(aim-e.heading)*1.35,-agility,agility)
    e.heading+=turn*dt;e.bank+=(turn*2.1-e.bank)*dt*3
    const speed=[149,79,157,172,139,162][i]*(.88+.11*l)

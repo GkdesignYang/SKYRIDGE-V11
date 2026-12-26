@@ -1,0 +1,110 @@
+export const D = Math.PI / 180
+export const E = 27.2
+const {cos: C, sin: S} = Math
+const add = (a, b) => a.map((v, i) => v + b[i])
+const sub = (a, b) => a.map((v, i) => v - b[i])
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const mul = (a, k) => a.map(x => x * k)
+export const route = (x, z, h) => [x * E, h, z * E]
+export function axes(a, p = 0, b = 0) {
+  let r = [C(a), 0, S(a)], u = [-S(a) * S(p), C(p), C(a) * S(p)], f = [S(a) * C(p), S(p), -C(a) * C(p)]
+  return [add(mul(r, C(b)), mul(u, -S(b))), add(mul(u, C(b)), mul(r, S(b))), f]
+}
+export const place = (org, ax, x, y, z) => add(org, add(mul(ax[0], x), add(mul(ax[1], y), mul(ax[2], -z))))
+
+const milfordField = [615 * E, 16.24, 1258 * E]
+const milfordStrip = -22.5 * D
+const milfordAxes = axes(milfordStrip)
+const runMilford = (d, y = 2.3, x = 0) => place(milfordField, milfordAxes, x, y, d)
+
+const tokyoField = [1002.84 * E, 16.24, 631.28 * E]
+const tokyoStrip = -22.58 * D
+const tokyoAxes = axes(tokyoStrip)
+const runTokyo = (d, y = 2.3, x = 0) => place(tokyoField, tokyoAxes, x, y, d)
+
+export const regions = [
+  {
+    id: 0,
+    key: 'milford',
+    name: '新西兰 · 米尔福德峡湾',
+    shortName: '米尔福德峡湾',
+    loading: '正在载入新西兰南岛',
+    airportLabel: '机场',
+    hasStory: true,
+    assets: {land: 'alps.jpg', heights: 'height.png', relief: 'relief.jpg'},
+    field: milfordField,
+    strip: milfordStrip,
+    fieldAxes: milfordAxes,
+    deckY: 18.55,
+    hangarPos: [374 * E, 1970, 1064 * E],
+    missions: [
+      {name: '峡湾穿越', blurb: '沿米尔福德峡湾飞过 6 个航点，在雪岭上空冲线。', sky: 0, start: route(374, 1064, 1620), heading: 121, points: [route(495, 1132, 1640), route(610, 1200, 1670), route(697, 1338, 1700), route(843, 1388, 1980), route(950, 1450, 2360), route(1080, 1540, 2550)]},
+      {name: '风暴巡航', blurb: '穿越降雨与风切变。留意积冰，使用除冰开关保持升力。', sky: 2, start: route(1190, 1620, 2930), heading: 308, points: [route(1040, 1510, 2940), route(912, 1380, 2670), route(760, 1340, 2300), route(618, 1260, 1870), route(504, 1130, 1430)]},
+      {name: '冷舱起飞', blurb: '在互动座舱中唤醒飞机，离开跑道后穿过两个爬升航点。', sky: 0, start: runMilford(1120), heading: -22.5, points: [runMilford(-1690, 230), route(467, 1104, 1280)]},
+      {name: '黄昏着陆', blurb: '沿跑道中心线进场，轻柔接地并在跑道末端前刹停。', sky: 1, start: runMilford(-2770, 134), heading: 157.5, points: [runMilford(-760, 2)]},
+      {name: '自由飞行', blurb: '探索约 56 × 56 公里的山海地图。点击小地图，自行编排航线。', sky: 0, start: route(446, 1080, 2370), heading: 112, points: []}
+    ],
+    landscapes: [
+      {name: '河谷低飞', start: route(675, 1358, 106), heading: 341, sunAngle: -143, sky: 0},
+      {name: '镜湖巡游', start: route(1054, 480, 193), heading: 172, sunAngle: 7, sky: 3},
+      {name: '海岸落日', start: route(235, 836, 152), heading: 30, sunAngle: -93, sky: 1},
+      {name: '雪岭航拍', start: route(830, 1160, 2550), heading: 141, sunAngle: -44, sky: 0},
+      {name: '林梢掠影', start: route(659.28, 1334.58, 61), heading: 346, sunAngle: 231, sky: 0},
+      {name: '峭壁回湾', start: route(462.5, 1153.78, 764), heading: 131, sunAngle: 16, sky: 0}
+    ],
+    battle: {
+      center: [7400, 27700],
+      start: [7400, 1230, 23300],
+      startAc130: [7400, 1230, 24500],
+      pads: [[5650, 29300], [8020, 31100], [10000, 28100], [5620, 27100], [8580, 25150]],
+      airOrigin: [7660, 25000]
+    }
+  },
+  {
+    id: 1,
+    key: 'tokyo',
+    name: '日本 · 东京湾',
+    shortName: '东京湾',
+    loading: '正在载入东京湾空域',
+    airportLabel: '羽田机场',
+    hasStory: false,
+    assets: {land: 'tokyo-alps.jpg', heights: 'tokyo-height.png', relief: 'tokyo-relief.jpg'},
+    field: tokyoField,
+    strip: tokyoStrip,
+    fieldAxes: tokyoAxes,
+    deckY: 18.55,
+    hangarPos: [1085 * E, 780, 770 * E],
+    missions: [
+      {name: '东京湾穿越', blurb: '自台场北湾出发，掠过羽田、横滨、海萤与木更津，直抵富津岬与横须贺。', sky: 0, start: route(960, 360, 620), heading: 168, points: [route(1065, 650, 560), route(800, 960, 580), route(1235, 1005, 620), route(1420, 1265, 700), route(1040, 1595, 760), route(660, 1650, 820)]},
+      {name: '太平洋风暴', blurb: '顶风穿越浦贺水道雷雨带，经横须贺、富津、海萤与横滨湾返回羽田。', sky: 2, start: route(860, 1620, 1180), heading: 12, points: [route(710, 1480, 1100), route(1055, 1430, 1020), route(1250, 1040, 880), route(860, 910, 760), route(1045, 640, 620)]},
+      {name: '羽田冷舱起飞', blurb: '在羽田机场 34R 跑道完成冷舱启动，离地后沿东京湾北向爬升。', sky: 0, start: runTokyo(1120), heading: -22.58, points: [runTokyo(-1690, 230), route(940, 315, 760)]},
+      {name: '羽田黄昏着陆', blurb: '沿羽田 16L 跑道中心线在落日海面进场，轻柔接地并刹停。', sky: 1, start: runTokyo(-2770, 134), heading: 157.42, points: [runTokyo(-760, 2)]},
+      {name: '东京湾自由飞行', blurb: '自由探索约 56 × 56 公里真实东京湾卫星地貌。点击小地图规划航线。', sky: 0, start: route(1120, 820, 920), heading: 318, points: []}
+    ],
+    landscapes: [
+      {name: '羽田低空通场', start: route(1045, 720, 125), heading: 336, sunAngle: -40, sky: 0},
+      {name: '台场彩虹湾', start: route(940, 395, 165), heading: 12, sunAngle: -115, sky: 0},
+      {name: '海萤跨海桥', start: route(1240, 1020, 145), heading: 25, sunAngle: 20, sky: 3},
+      {name: '横滨港落日', start: route(660, 1035, 155), heading: 285, sunAngle: -85, sky: 1},
+      {name: '横须贺军港', start: route(720, 1620, 210), heading: 245, sunAngle: 15, sky: 0},
+      {name: '房总海岸高空', start: route(1360, 1420, 880), heading: 340, sunAngle: -50, sky: 0}
+    ],
+    battle: {
+      center: [38600, 33600],
+      start: [38600, 1200, 29200],
+      startAc130: [38600, 1200, 30400],
+      pads: [[39576, 32232], [40936, 34544], [41072, 30600], [38352, 36584], [35768, 33048]],
+      airOrigin: [38600, 31000]
+    }
+  }
+]
+
+let current = 0
+export const getRegion = (id = current) => regions[id] || regions[0]
+export const setActiveRegion = id => { current = regions[id] ? id : 0; return regions[current] }
+export const getField = (id = current) => getRegion(id).field
+export const getStrip = (id = current) => getRegion(id).strip
+export const getFieldAxes = (id = current) => getRegion(id).fieldAxes
+export const getDeckY = (id = current) => getRegion(id).deckY
+export const runPos = (d, y = 2.3, x = 0, id = current) => place(getField(id), getFieldAxes(id), x, y, d)
+export const localPos = (pos, id = current) => getFieldAxes(id).map(v => dot(sub(pos, getField(id)), v))

@@ -1,7 +1,8 @@
 import {guns} from './stations.js'
 import {setup,advance,command,levels,sorties,types,racks} from './battle.js'
 import {readout} from './combat-view.js'
-let scenario=0,difficulty=0,inspectGun=false
+import {regions} from './regions.js'
+let scenario=0,difficulty=0,inspectGun=false,region=0,switching=false
 import {conditions} from './weather.js'
 import {fleet} from './fleet.js'
 import {world,clamp,D} from './world.js'
@@ -104,7 +105,8 @@ function refresh(){
  game.classList.toggle('clean',s.cam===2)
  game.classList.toggle('ready',s.stage===3)
  setText('missionName',s.m.name)
- setText('place',active?((s.battle?'战斗得分 '+s.battle.score:s.points.length?'航点 '+Math.min(s.index+1,s.points.length)+' / '+s.points.length:'自由探索')+'　'+clock(s.elapsed)):'新西兰 · 米尔福德峡湾')
+ setText('locName',regions[region].name)
+ setText('place',active?((s.battle?'战斗得分 '+s.battle.score:s.points.length?'航点 '+Math.min(s.index+1,s.points.length)+' / '+s.points.length:'自由探索')+'　'+clock(s.elapsed)):regions[region].name)
  setText('warn',s.warning)
  el('power').firstElementChild.style.top='calc('+(1-s.throttle)*100+'% - 7px)'
  el('power').lastElementChild.textContent=Math.round(s.throttle*100)+'%'
@@ -134,12 +136,32 @@ function skip(){
  movie=0;game.classList.remove('cinema');s.auto=false;s.cam=0;s.orbit=s.tilt=0;s.zoom=1;s.intro=.42;refresh();dirty=true
  toast(touch()?'已交接 · 使用摇杆控制飞行':'已交接 · 方向键操控，H 自动驾驶',3000)
 }
+async function switchRegion(nextId,missionId=0,spot=-1,reopenPanel=''){
+ if(!w||switching||!regions[nextId])return
+ if(nextId===region){if(reopenPanel)show(reopenPanel,previous);return}
+ switching=true;controlsClear();const reg=regions[nextId]
+ el('load').hidden=false;setText('loading',reg.loading)
+ try{
+  await w.setRegion(nextId,msg=>setText('loading',msg))
+  region=nextId
+  scene.setAttribute('aria-label',reg.shortName+'三维飞行场景')
+  setText('locName',reg.name)
+  reset(missionId,s.craft,spot)
+  dirty=true;refresh()
+  toast('已切换至 · '+reg.name,2600)
+  if(reopenPanel)show(reopenPanel,previous)
+ }catch(err){
+  console.error(err);toast('地区载入失败，请检查文件完整性并刷新',3500)
+ }finally{
+  switching=false;el('load').hidden=true
+ }
+}
 function reset(id=s.id,craft=s.craft,spot=id===s.id?s.spot:-1){
  movie=0;chapter=-1;game.classList.remove('cinema')
  w.prepare(craft,()=>{dirty=true}).then(()=>{dirty=true}).catch(()=>{
   if(s.craft===craft){dirty=true;toast(craft===4?'座舱贴图未载入，保留 IDF 仪表':'机型仪表载入失败，使用通用仪表')}
  })
- let mode=s.mode;s=create(id,mode,craft,spot);s.cam=0;s.agl=Math.max(0,s.pos[1]-w.ground(s.pos[0],s.pos[2])-2);active=false
+ let mode=s.mode;s=create(id,mode,craft,spot,region);s.cam=0;s.agl=Math.max(0,s.pos[1]-w.ground(s.pos[0],s.pos[2])-2);active=false
  setText('toast','');close();audio.mix(s,false);scale=w.fast()?1.14:Math.min(.72,Math.sqrt(403000/(innerWidth*innerHeight)));frames=total=0
 }
 function go(){
@@ -171,16 +193,21 @@ function show(id,back=''){
  let html=''
  if(id==='sortie'){
   const brief=['依次清除 6 个空中目标和 5 个海陆目标。','拦截 6 架分批出现的飞机，苏-31 为无武装特技靶机。','清除高射炮、防空导弹、储油中心、集结地与巡逻艇。']
-  html='<p class="brief">'+types[s.craft]+'　'+(s.craft===3?'空中炮艇 · 左舷双炮':fleet[s.craft].name)+'　/　'+skies[s.sky]+'　/　无限弹药<br>炮口位置　'+guns[s.craft].name+'</p>'+
+  html='<p class="brief">'+types[s.craft]+'　'+(s.craft===3?'空中炮艇 · 左舷双炮':fleet[s.craft].name)+'　/　'+regions[region].shortName+'　/　'+skies[s.sky]+'　/　无限弹药<br>炮口位置　'+guns[s.craft].name+'</p>'+
   '<div class="arsenal">'+racks[s.craft].map(w=>'<div><b>'+w.name+'</b><span>'+w.role+' · '+({missile:'导弹',gun:'机炮',bomb:'制导弹药',shell:'侧射火炮',rocket:'火箭弹'})[w.mode]+'</span></div>').join('')+'</div>'+
+  seg('作战空域','region',regions.map(r=>r.shortName),region)+
   seg('任务','sort',sorties,scenario)+'<p>'+brief[scenario]+'</p>'+seg('战斗难度','diff',levels,difficulty)+
   '<p>'+['敌方攻击较慢，干扰恢复更快。','敌机加强反击，注意来袭警告。','更多敌机同时进场，敌方伤害更高，干扰恢复较慢。'][difficulty]+'</p>'+
   btn('engage','开始战斗　→','primary combatLaunch')+
   '<p>默认辅助巡航并自动锁定。按住空格开火，T 换目标，R 换武器，K 释放干扰，P 暂停。H 切换巡航和手动，手动时需自行转向。炮艇手动开炮时让目标位于左侧。</p>'
  }
  if(id==='mission'){
-  html=btn('sortie','战斗任务　/　'+types[s.craft],'secondary')+btn('story','<b>风暴信使</b><span>三幕剧情 · 飞越南岛</span>','campaign')+missions.map((m,i)=>btn('mission'+i,'<em>0'+(i+1)+'</em><div><b>'+m.name+'</b><span>'+m.blurb+'</span></div>','mrow '+(i===s.id&&s.spot<0?'on':''))).join('')
-  html+='<p>自由飞行 · 观景起点</p><div class="points">'+landscapes.map((m,i)=>btn('spot'+i,m.name,s.spot===i?'on':'')).join('')+'</div>'
+  const reg=regions[region]
+  html=seg('飞行地区','region',regions.map(r=>r.shortName),region)+
+   btn('sortie','战斗任务　/　'+types[s.craft],'secondary')+
+   (reg.hasStory?btn('story','<b>风暴信使</b><span>三幕剧情 · 飞越南岛</span>','campaign'):'')+
+   reg.missions.map((m,i)=>btn('mission'+i,'<em>0'+(i+1)+'</em><div><b>'+m.name+'</b><span>'+m.blurb+'</span></div>','mrow '+(i===s.id&&s.spot<0?'on':''))).join('')
+  html+='<p>自由飞行 · 观景起点</p><div class="points">'+reg.landscapes.map((m,i)=>btn('spot'+i,m.name,s.spot===i?'on':'')).join('')+'</div>'
   if(active)html+='<p>选择任务将从该任务的初始位置重新开始。</p>'
  }
  if(id==='pause'){
@@ -196,10 +223,11 @@ function show(id,back=''){
   html+='<p>'+(s.craft===1?'':'选择喷气机进入「自由飞行」，持续按 ↑ 或向上推住摇杆可完成筋斗。')+'按 V 进入摄影模式，拖动日照滑杆可改变光线角度。按住画面拖动可向四周观察，松手回正。鼠标滚轮调节追尾距离。触屏用左侧滑杆调整油门，右侧摇杆上推抬头，建议横屏。</p><p>座舱使用虚构游戏开关。点击导航屏规划航线，点击姿态或动力屏实时放大，再点收起。点击顶部状态屏切换自动驾驶。选「冷舱起飞」，按亮灯顺序启动，解除刹车后加油门，看到提示时抬头。黄昏着陆时，控制下沉速度、保持机翼平稳，接地后自动刹车。</p>'+btn('back','返回','primary')
  }
  if(id==='settings'){
-  html=seg('操控模式','mode',['辅助','进阶'],s.mode)+'<p>'+(s.mode?'保留姿态惯性，松手后需要主动回正。':'松手后机翼自动回正，适合初次体验。')+'</p>'+
+  html=seg('飞行地区','region',regions.map(r=>r.shortName),region)+
+   seg('操控模式','mode',['辅助','进阶'],s.mode)+'<p>'+(s.mode?'保留姿态惯性，松手后需要主动回正。':'松手后机翼自动回正，适合初次体验。')+'</p>'+
    seg('天气','sky',skies,s.sky)+'<p>按 Y 循环切换天气。雪天按 I 除冰，雷暴会出现闪光。</p>'+seg('画质','quality',['自适应','流畅','高清'],quality)+seg('视角','cam',['追尾','座舱','平视','侧后'],s.cam)+
    '<div class="toolrow">'+btn('photo','摄影模式')+btn('help','操作指南','','help')+btn('map','航线地图','','map')+'</div>'+
-   '<details><summary>关于云脊与素材来源</summary><p>SKYRIDGE · 原创单人飞行游戏。简化飞行模型、任务、仪表与跑道仅为娱乐设计，不可用于真实飞行。地貌高度与机场附近地形经游戏化调整，天气在本机模拟。</p><p>地形数据来自 <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS Terrain Tiles</a>，源数据含 NASA / USGS SRTM、GMTED2010 等，详见 <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">数据署名</a>。天空来自 <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky" target="_blank" rel="noopener">Poly Haven · Kloofendal 48d Partly Cloudy</a>。地表材质来自 Poly Haven 的 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_rocks_02">Aerial Rocks 02</a>、<a target="_blank" rel="noopener" href="https://polyhaven.com/a/leafy_grass">Leafy Grass</a> 和 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_ground_rock">Aerial Ground Rock</a>，以上纹理均为 CC0。</p></details>'+btn('back','完成','primary')
+   '<details><summary>关于云脊与素材来源</summary><p>SKYRIDGE · 原创单人飞行游戏。支持新西兰米尔福德峡湾与日本东京湾双空域切换。简化飞行模型、任务、仪表与跑道仅为娱乐设计，不可用于真实飞行。地貌高度与机场附近地形经游戏化调整，天气在本机模拟。</p><p>地形数据来自 <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS Terrain Tiles</a>，源数据含 NASA / USGS SRTM、GMTED2010 等，详见 <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">数据署名</a>。东京湾卫星影像来自 Esri World Imagery。天空来自 <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky" target="_blank" rel="noopener">Poly Haven · Kloofendal 48d Partly Cloudy</a>。地表材质来自 Poly Haven 的 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_rocks_02">Aerial Rocks 02</a>、<a target="_blank" rel="noopener" href="https://polyhaven.com/a/leafy_grass">Leafy Grass</a> 和 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_ground_rock">Aerial Ground Rock</a>，以上纹理均为 CC0。</p></details>'+btn('back','完成','primary')
  }
  if(id==='map'){
   menuMap=s.points.slice(s.index)
@@ -209,7 +237,7 @@ function show(id,back=''){
   else html+='<p>在「自由飞行」中可点击地图规划自己的航线。</p>'+btn('back','返回','primary')
  }
  if(id==='result'){
-  let rec='';try{rec=localStorage.getItem('sky'+s.id+'_'+s.mode+(s.craft?'_'+s.craft:''))||''}catch{}
+  let rec='';try{const key=(region?'r'+region+'_':'')+'sky'+s.id+'_'+s.mode+(s.craft?'_'+s.craft:'');rec=localStorage.getItem(key)||''}catch{}
   html='<p>'+(s.fail?s.fail+'。可以使用辅助模式或开启自动驾驶练习航线。':s.m.name+' · '+(chapter>=0?'航段完成':s.autoUsed?'辅助飞行完成':'手动飞行完成'))+'</p>'+row('飞行时间',clock(s.elapsed))+row('航程',km(s.travel))+row(s.id===3?'接地下沉率':'通过航点',s.id===3?(s.touch??0).toFixed(1)+' m/s':s.index+' / '+s.points.length)+(rec?row('手动最佳时间',clock(+rec)):'')+(s.done&&chapter>=0&&chapter<2?btn('next','继续 · '+chapters[chapter+1][1],'primary'):btn('again',chapter===2&&s.done?'重新开始剧情':'再飞一次','primary'))+'<div class="toolrow">'+btn('mission','选择其他任务')+btn('restart','返回选机')+'</div>'
  }
  if(id==='result'&&s.battle){
@@ -303,6 +331,8 @@ function action(k){
   setText('inspectGun',inspectGun?'返回全机':'查看炮位')
   dirty=true;return
  }
+ if(k==='cycleRegion'&&w){switchRegion((region+1)%regions.length,0,-1);return}
+ if(/^region\d+$/.test(k)&&w){switchRegion(+k.slice(6),0,-1,['sortie','mission','settings'].includes(panel)?panel:'');return}
  if(k==='sortie')return show('sortie',panel==='result'?'result':'')
  if(/^sort[0-2]$/.test(k)||/^diff[0-2]$/.test(k)){
   if(k.startsWith('sort'))scenario=+k.slice(4);else difficulty=+k.slice(4)
@@ -479,7 +509,7 @@ function tick(now){
  if((live||dirty)&&!panel){
   let t=performance.now(),base=quality===1?.56:quality===2?Math.min(1.55,Math.max(1.25,devicePixelRatio)):scale
   if(inHangar()){
-   const demo={...s,preview:true,inspectGun,gear:false,engine:false,frame:null,pos:[374*27.2,1970,1064*27.2],bank:-.19,pitch:0,yaw:-D,intro:0,
+   const demo={...s,preview:true,inspectGun,gear:false,engine:false,frame:null,pos:regions[region].hangarPos.slice(),bank:-.19,pitch:0,yaw:-D,intro:0,
     orbit:(inspectGun?[2.35,2.06,2.4,1.88,-2.29,-2.36,-2.36][s.craft]:2.384)+s.orbit,
     tilt:(inspectGun?(s.craft===1?.31:s.craft===3?.071:-.37):-.36)+s.tilt,sunAngle:inspectGun&&s.craft>=4?52:145,zoom:1}
    w.frame(demo,0,drag?.88:1.33)
@@ -492,7 +522,7 @@ function tick(now){
   dirty=false
  }
  if(!panel&&(s.fail||s.done)){
-  if(s.done&&!s.battle&&!s.autoUsed&&chapter<0){try{let key='sky'+s.id+'_'+s.mode+(s.craft?'_'+s.craft:'');localStorage.setItem(key,Math.min(s.elapsed,+localStorage.getItem(key)||1e8))}catch{}}
+  if(s.done&&!s.battle&&!s.autoUsed&&chapter<0){try{let key=(region?'r'+region+'_':'')+'sky'+s.id+'_'+s.mode+(s.craft?'_'+s.craft:'');localStorage.setItem(key,Math.min(s.elapsed,+localStorage.getItem(key)||1e8))}catch{}}
   show('result')
  }
  requestAnimationFrame(tick)
