@@ -55,7 +55,7 @@ export async function world(canvas,progress){
  read(land,1);read(heights,2);read(sky,3,1024);read(stone,8);read(relief,10);read(waves,11);read(cliffs,12);read(foliage,13);read(soil,14);read(plants,15);e.swells()
  const regionCache=new Map([[0,{land,heights,relief}]])
  const cityCache=new Map()
- let curRegion=0
+ let curRegion=0,curCity=null
  off.width=off.height=1024;oc.drawImage(land,0,0,1024,1024)
  const effects=ordnanceFX(await ready),mesh=new Float32Array(b,e.buf(5),1900000)
  const groups=build(e),matrix=new Float32Array(b,e.buf(6),16)
@@ -124,9 +124,9 @@ export async function world(canvas,progress){
    lightSlot++
   }
   let shakeAmp=0
+  const cand=[]
+  let bestMuzzle=null
   if(!quiet&&s.battle){
-   let bestMuzzle=null
-   const cand=[]
    for(const f of s.battle.effects){
     if(f.kind==='muzzle'&&!f.hostile&&f.age<.22){
      if(!bestMuzzle||f.age<bestMuzzle.age)bestMuzzle=f
@@ -134,7 +134,7 @@ export async function world(canvas,progress){
      const pulse=Math.exp(-f.age*6.2)+(f.style==='fuel'&&f.age>1.04&&f.age<3.5?.65*Math.exp(-(f.age-1.04)*4.2):f.style==='fuel'&&f.age<8.5?.28:0)
      const dist=Math.hypot(...sub(f.pos,pos))
      flash=Math.max(flash,.32*Math.exp(-f.age*8)/(1+dist/1350))
-     const rad=f.style==='fuel'?680:f.style==='air'?440:520
+     const rad=f.style==='fuel'?680:f.style==='air'?440:f.style==='bldg'?560:520
      const intensity=(f.style==='fuel'?7.5:5.8)*pulse*(.88+.14*S(tm*47+f.id))
      if(intensity>.05)cand.push({pos:f.pos,rad,r:1.85,g:.72,b:.20,intensity,score:intensity/(1+dist*.0016)})
      if(f.age<.72&&dist<1850)shakeAmp=Math.max(shakeAmp,expShock(f.age,dist,f.style==='fuel'?1.2:1))
@@ -150,16 +150,26 @@ export async function world(canvas,progress){
      }
     }
    }
-   if(bestMuzzle){
-    const heavy=bestMuzzle.mode==='shell',gun=heavy||bestMuzzle.mode==='gun'
-    const mPos=gun?station(s,muzzle(s,bestMuzzle.mode)):bestMuzzle.pos
-    const k=1-bestMuzzle.age/.22
-    pushLight(mPos,heavy?56:gun?28:38,1.9,.95,.36,(heavy?6.8:gun?3.6:5.2)*k)
-   }
    if(s.battle.recoil){
     const rc=s.battle.recoil
     shakeAmp=Math.max(shakeAmp,rc.power*Math.exp(-rc.age*12)*.0085)
    }
+  }
+  if(!quiet&&curCity?.fires?.length){
+   for(const bf of curCity.fires){
+    const dist=Math.hypot(...sub(bf.pos,pos))
+    if(dist>4500)continue
+    const intensity=3.2*bf.intensity*(.86+.14*S(tm*31+bf.b.id))
+    cand.push({pos:bf.pos,rad:180+bf.radius*4,r:1.9,g:.65,b:.16,intensity,score:intensity/(1+dist*.0018)})
+   }
+  }
+  if(bestMuzzle){
+   const heavy=bestMuzzle.mode==='shell',gun=heavy||bestMuzzle.mode==='gun'
+   const mPos=gun?station(s,muzzle(s,bestMuzzle.mode)):bestMuzzle.pos
+   const k=1-bestMuzzle.age/.22
+   pushLight(mPos,heavy?56:gun?28:38,1.9,.95,.36,(heavy?6.8:gun?3.6:5.2)*k)
+  }
+  if(cand.length){
    cand.sort((a,b)=>b.score-a.score)
    for(const l of cand){
     if(lightSlot>=4)break
@@ -300,13 +310,37 @@ export async function world(canvas,progress){
     if(f.sites.length>=(f.style==='fuel'?3:2))break
    }
   }
+  // Pack closest 8 3D terrain scorch craters (ground booms + building collapse rubble sites)
+  const craterData=new Float32Array(32)
+  if(gpu&&(s.battle?.effects?.length||curCity?.craters?.length)){
+   const crList=[]
+   if(s.battle){
+    for(const f of s.battle.effects){
+     if(f.kind!=='boom'||f.style==='air'||f.style==='water')continue
+     const rad=(f.style==='fuel'?88:f.style==='bldg'?54:66)*(f.scale||1)
+     const dx=f.pos[0]-eye[0],dz=f.pos[2]-eye[2]
+     crList.push({x:f.pos[0],z:f.pos[2],r:rad,age:f.age,d2:dx*dx+dz*dz})
+    }
+   }
+   if(curCity?.craters?.length){
+    for(const cr of curCity.craters){
+     const dx=cr.x-eye[0],dz=cr.z-eye[2]
+     crList.push({x:cr.x,z:cr.z,r:cr.r,age:cr.age,d2:dx*dx+dz*dz})
+    }
+   }
+   if(crList.length>8)crList.sort((a,b)=>a.d2-b.d2)
+   for(let i=0;i<Math.min(8,crList.length);i++){
+    const c=crList[i],o=i*4
+    craterData[o]=c.x;craterData[o+1]=c.z;craterData[o+2]=c.r;craterData[o+3]=c.age
+   }
+  }
   matrix.set([...eye,...ca.flat()]);let trees=e.scatter(ratio,tm)
-  if(gpu&&!gpu.begin(w,h,focus*k,eye,ca,tm,wet,sunset,mist,sunlight,strength,sub(pos,eye),trees,plane,rain,snow,flash,dynLights)){gpu.remove();gpu=null}
+  if(gpu&&!gpu.begin(w,h,focus*k,eye,ca,tm,wet,sunset,mist,sunlight,strength,sub(pos,eye),trees,plane,rain,snow,flash,dynLights,craterData)){gpu.remove();gpu=null}
   if(!gpu){matrix.set([...eye,...ca.flat()]);e.start(w,h,focus*k,tm,wet,sunset,mist);e.terrain(sc<.75?1:0);e.drawGrove()}
   const curField=getField(curRegion),curAxes=getFieldAxes(curRegion)
   if(Math.hypot(...sub(pos,curField))<24000)draw('field',curField,curAxes)
   if(s.battle){
-   for(const foe of s.battle.enemies)if(foe.hp&&foe.active)
+   for(const foe of s.battle.enemies)if((foe.hp&&foe.active)||foe.crashing)
     draw('unit'+foe.kind,foe.pos,axes(foe.heading,foe.pitch,foe.bank))
    for(const q of s.battle.shots)if(q.mode==='missile'){
     const [x,y,z]=sub(q.pos,q.source)
@@ -466,7 +500,19 @@ export async function world(canvas,progress){
     ctx.restore()
    }
   }
-  if(s.battle)effects(ctx,s,project,W,H,k,gpu?document.getElementById('graphics'):null,ca,focus,(cam===0||cam===3)?gunMask(mesh,groups,body,s,eye,ax):null)
+  if(s.battle||curCity?.fires?.length){
+   let planeMask=null
+   if((cam===0||cam===3)&&!s.preview){
+    const wSpan=plane===3?17.5:plane===1?5.2:profile.tip[0]*1.02
+    const fLen=plane===3?13.5:plane===1?7.8:7.6
+    const tLen=plane===3?14.5:plane===1?8.2:6.4
+    const tSpan=plane===3?6.2:plane===1?1.8:wSpan*.56
+    const fW=plane===3?2.1:plane===1?1.25:1.15
+    const rawPts=[[0,0,-fLen],[fW,0,-1.2],[wSpan,0,1.2],[wSpan*.92,0,2.7],[fW,0,2.9],[tSpan,0,tLen],[0,0,tLen+.6],[-tSpan,0,tLen],[-fW,0,2.9],[-wSpan*.92,0,2.7],[-wSpan,0,1.2],[-fW,0,-1.2]].map(([lx,ly,lz])=>project(place(pos,ax,lx,ly,lz)))
+    if(rawPts.every(p=>p[2]>.5))planeMask={z:dot(sub(pos,eye),ca[2]),pts:rawPts}
+   }
+   effects(ctx,s,project,W,H,k,gpu?document.getElementById('graphics'):null,ca,focus,(cam===0||cam===3)?gunMask(mesh,groups,body,s,eye,ax):null,planeMask,curCity?.fires||null)
+  }
   if(mist>.02){ctx.fillStyle='rgba(215,227,240,'+mist*(.49-.31*snow)+')';ctx.fillRect(0,0,W,H)}
   drawWeather(ctx,s,tm,W,H,focus,eye,ca,gpu?document.getElementById('graphics'):null,k)
   if(display&&s.inspectGun){
@@ -545,12 +591,22 @@ export async function world(canvas,progress){
   onProgress('切换地形与航线')
   read(pack.land,1);read(pack.heights,2);read(pack.relief,10);e.swells()
   off.width=off.height=1024;oc.drawImage(pack.land,0,0,1024,1024)
+  if(!cityCache.has(id))cityCache.set(id,buildRegionCity(id,e.height))
+  curCity=cityCache.get(id)||null
   if(gpu){
    gpu.setTerrain(id,new Uint8Array(b,e.buf(1),4096*4096*4),new Uint16Array(b,e.buf(2),2048*2048),new Uint8Array(b,e.buf(10),2048*2048*4))
-   if(!cityCache.has(id))cityCache.set(id,buildRegionCity(id,e.height))
-   gpu.setCity(cityCache.get(id))
+   gpu.setCity(curCity?.verts||null)
   }
   setActiveRegion(id);curRegion=id
  }
- return {setRegion,identify,decks,prepare,plates,sky,frame,project,copyFrame,ground:e.height,map:off,ctx,fast:()=>!!gpu}
+ const cityOps={
+  get active(){return curCity},
+  collide:(pos,r=6.5)=>curCity?curCity.collidePlane(pos,r):null,
+  hitSegment:(p0,p1)=>curCity?curCity.hitSegment(p0,p1):null,
+  damage:(b,pos,power)=>curCity?curCity.damageBuilding(b,pos,power,gpu):'hit',
+  damageRadius:(pos,r,power)=>curCity?curCity.damageRadius(pos,r,power,gpu):0,
+  step:dt=>curCity?.update(dt,gpu),
+  reset:()=>curCity?.reset(gpu)
+ }
+ return {setRegion,cityOps,identify,decks,prepare,plates,sky,frame,project,copyFrame,ground:e.height,map:off,ctx,fast:()=>!!gpu}
 }

@@ -81,7 +81,7 @@ export function attitude(s,dt,a,b,yaw,sim,landing,flow,turbulence,vStall){
  }
  s.rotation=(s.rotation||0)+pitchStep
 }
-export function air(s,dt,keys,ground,notify){
+export function air(s,dt,keys,ground,notify,hitBuilding=null){
  // A queued RAF can predate the start/resume click. A zero-length step
  // would poison the load factor (change in velocity divided by dt).
  if(s.done||s.fail||!(dt>0)||!Number.isFinite(dt))return
@@ -240,6 +240,10 @@ export function air(s,dt,keys,ground,notify){
    s.onGround=true;s.path=0;s.frame=s.track=null;p[1]=deckY
    if(landing&&s.speed<1){s.done=true;notify('finish')}
   }
+ }
+ if(!s.fail&&!s.onGround&&hitBuilding){
+  const bRad=s.craft===3?12.5:s.craft===1?5.5:6.0
+  if(hitBuilding(p,bRad))s.fail='撞击城市建筑'
  }
  if(p[0]<60||p[0]>55580||p[2]<60||p[2]>55580)s.fail='飞出本次开放空域'
  // The play area ceiling must never overwrite the attitude basis.

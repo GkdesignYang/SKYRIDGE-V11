@@ -161,6 +161,7 @@ function reset(id=s.id,craft=s.craft,spot=id===s.id?s.spot:-1){
  w.prepare(craft,()=>{dirty=true}).then(()=>{dirty=true}).catch(()=>{
   if(s.craft===craft){dirty=true;toast(craft===4?'座舱贴图未载入，保留 IDF 仪表':'机型仪表载入失败，使用通用仪表')}
  })
+ w.cityOps?.reset()
  let mode=s.mode;s=create(id,mode,craft,spot,region);s.cam=0;s.agl=Math.max(0,s.pos[1]-w.ground(s.pos[0],s.pos[2])-2);active=false
  setText('toast','');close();audio.mix(s,false);scale=w.fast()?1.14:Math.min(.72,Math.sqrt(403000/(innerWidth*innerHeight)));frames=total=0
 }
@@ -227,7 +228,7 @@ function show(id,back=''){
    seg('操控模式','mode',['辅助','进阶'],s.mode)+'<p>'+(s.mode?'保留姿态惯性，松手后需要主动回正。':'松手后机翼自动回正，适合初次体验。')+'</p>'+
    seg('天气','sky',skies,s.sky)+'<p>按 Y 循环切换天气。雪天按 I 除冰，雷暴会出现闪光。</p>'+seg('画质','quality',['自适应','流畅','高清'],quality)+seg('视角','cam',['追尾','座舱','平视','侧后'],s.cam)+
    '<div class="toolrow">'+btn('photo','摄影模式')+btn('help','操作指南','','help')+btn('map','航线地图','','map')+'</div>'+
-   '<details><summary>关于云脊与素材来源</summary><p>SKYRIDGE · 原创单人飞行游戏。支持新西兰米尔福德峡湾、日本东京湾与中国上海三空域切换。简化飞行模型、任务、仪表与跑道仅为娱乐设计，不可用于真实飞行。地貌高度与机场附近地形经游戏化调整，天气在本机模拟。</p><p>地形数据来自 <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS Terrain Tiles</a>，源数据含 NASA / USGS SRTM、GMTED2010 等，详见 <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">数据署名</a>。东京湾与上海卫星影像来自 Esri World Imagery。天空来自 <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky" target="_blank" rel="noopener">Poly Haven · Kloofendal 48d Partly Cloudy</a>。地表材质来自 Poly Haven 的 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_rocks_02">Aerial Rocks 02</a>、<a target="_blank" rel="noopener" href="https://polyhaven.com/a/leafy_grass">Leafy Grass</a> 和 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_ground_rock">Aerial Ground Rock</a>，以上纹理均为 CC0。</p></details>'+btn('back','完成','primary')
+   '<details><summary>关于云脊与素材来源</summary><p>SKYRIDGE · 原创单人飞行游戏。支持新西兰米尔福德峡湾、日本东京湾、中国上海与中国台北四空域切换。简化飞行模型、任务、仪表与跑道仅为娱乐设计，不可用于真实飞行。地貌高度与机场附近地形经游戏化调整，天气在本机模拟。</p><p>地形数据来自 <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS Terrain Tiles</a>，源数据含 NASA / USGS SRTM、GMTED2010 等，详见 <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">数据署名</a>。东京湾、上海与台北卫星影像来自 Esri World Imagery。天空来自 <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky" target="_blank" rel="noopener">Poly Haven · Kloofendal 48d Partly Cloudy</a>。地表材质来自 Poly Haven 的 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_rocks_02">Aerial Rocks 02</a>、<a target="_blank" rel="noopener" href="https://polyhaven.com/a/leafy_grass">Leafy Grass</a> 和 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_ground_rock">Aerial Ground Rock</a>，以上纹理均为 CC0。</p></details>'+btn('back','完成','primary')
  }
  if(id==='map'){
   menuMap=s.points.slice(s.index)
@@ -500,9 +501,10 @@ function tick(now){
    if(s.stage!==3)s.coldTime=(s.coldTime||0)+dt
    const controls=input();if(s.stage===3&&dt>0){
     let n=Math.max(1,Math.ceil(dt*80));for(let i=0;i<n;i++){
-     air(s,dt/n,controls,w.ground,flag)
-     if(s.battle)advance(s,dt/n,held.Space||held.KeyJ||held.fire,w.ground,audio.sound)
+     air(s,dt/n,controls,w.ground,flag,w.cityOps?.collide)
+     if(s.battle)advance(s,dt/n,held.Space||held.KeyJ||held.fire,w.ground,audio.sound,w.cityOps)
     }
+    w.cityOps?.step(dt)
    }
    if(!movie&&!drag){s.orbit*=Math.exp(-5*dt);s.tilt*=Math.exp(-5*dt)}
    refresh();audio.mix(s,true)

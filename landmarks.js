@@ -1,29 +1,75 @@
-// Procedural & hand-crafted 3D Shanghai skyline, iconic landmarks, bridges, and urban fabric.
-// Built as a standalone world-space Float32Array (12 floats/vertex: px,py,pz, u,v, nx,ny,nz, r,g,b, mat)
-// so engine.wasm's buf(5) vertex budget (99.7% full) is never modified.
-const {cos: C, sin: S, PI, hypot, abs, max, min} = Math
+// High-detail 3D cities for Shanghai (Region 2) & Taipei (Region 3):
+// - Exquisite multi-part landmarks (Lujiazui trio, Oriental Pearl, Bund & Concession, Waibaidu Bridge,
+//   Taipei 101, Nan Shan Plaza, The Sky Taipei, Taipei Dome, CKS Memorial Hall & Two Halls,
+//   Grand Hotel Yuanshan, Presidential Office, Shin Kong, Taipei Main Station, Miramar Wheel, Bridges)
+// - Dense multi-part urban architecture (Neoclassical Concession blocks, Art Deco setbacks, Shikumen,
+//   chamfered curtain-wall towers)
+// - Real-time O(1) spatial-hash aircraft OBB collision, ray-OBB weapon impacts, and 3-stage
+//   progressive building destruction (blast scorching -> structural fire & smoke -> pancake collapse).
+const {cos: C, sin: S, PI, hypot, abs, max, min, floor, atan2} = Math
 
 const MAT_GLASS = 0.737   // Procedural glass curtain-wall skyscraper shader in gpu.js
-const MAT_MASONRY = 0.437 // Procedural concrete/stone residential & historic facade shader
+const MAT_MASONRY = 0.437 // Procedural stone/brick/concrete window facade shader in gpu.js
 const MAT_METAL = 0.86
+const MAT_COPPER = 0.60
 const MAT_ROOF = 0.35
 const MAT_STONE = 0.38
+const MAT_RUBBLE = 0.30
 const MAT_CABLE = 0.82
 const MAT_EMIT_GOLD = -2.0
 const MAT_EMIT_CYAN = -1.9
 const MAT_EMIT_WARM = -1.8
+const MAT_EMIT_GREEN = -1.85
 const MAT_EMIT_RED = -2.5
 
 export function buildRegionCity(regionId, ground) {
-  if (regionId !== 2) return null
+  if (regionId !== 2 && regionId !== 3) return null
 
   const out = []
+  const buildings = []
+  let curB = null
+
   const pushV = (x, y, z, nx, ny, nz, r, g, b, m) => {
     out.push(x, y, z, 0, 0, nx, ny, nz, r, g, b, m)
   }
   const rgb = hex => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]
   const gAt = (x, z) => max(8.5, ground(x, z))
-  const sink = 6.0 // bury foundations slightly so nothing floats on riverbanks/slopes
+  const sink = 6.0
+
+  function beginBldg(x, z, hw, hd, yaw, baseY, topY, hp = 140, destructible = true) {
+    curB = {
+      id: buildings.length,
+      x, z,
+      hw: max(4, hw),
+      hd: max(4, hd),
+      ca: C(yaw),
+      sa: S(yaw),
+      baseY,
+      topY,
+      curTopY: topY,
+      hp,
+      maxHp: hp,
+      destructible,
+      vStart: out.length,
+      vEnd: out.length,
+      state: 0, // 0=intact, 1=scorched, 2=burning, 3=collapsed/collapsing
+      collapsing: false,
+      collapseT: 0,
+      tiltX: ((buildings.length * 37) % 11 - 5) * 0.028,
+      tiltZ: ((buildings.length * 53) % 11 - 5) * 0.028,
+      fire: null
+    }
+    return curB
+  }
+
+  function endBldg() {
+    if (!curB) return null
+    curB.vEnd = out.length
+    const b = curB
+    curB = null
+    if (b.vEnd > b.vStart) buildings.push(b)
+    return b
+  }
 
   function tri(a, b, c, hex, mat = MAT_STONE, forceN = null) {
     let nx, ny, nz
@@ -54,7 +100,6 @@ export function buildRegionCity(regionId, ground) {
     tri(a, c, d, hex, mat, n)
   }
 
-  // Open-bottom rotated box (saves 17% tris for buildings); baseY = bottom, topY = top
   function rotBox(cx, baseY, cz, w, h, d, yaw, hex, mat = MAT_STONE, roofHex = null) {
     const hw = w * 0.5, hd = d * 0.5, ca = C(yaw), sa = S(yaw)
     const pt = (lx, ly, lz) => [cx + lx * ca - lz * sa, ly, cz + lx * sa + lz * ca]
@@ -65,14 +110,49 @@ export function buildRegionCity(regionId, ground) {
     quad(p10, p11, q11, q10, hex, mat)
     quad(p11, p01, q01, q11, hex, mat)
     quad(p01, p00, q00, q01, hex, mat)
-    quad(q00, q10, q11, q01, roofHex ?? hex, roofHex != null ? MAT_ROOF : mat)
+    if (roofHex !== false) quad(q00, q10, q11, q01, roofHex ?? hex, roofHex != null ? MAT_ROOF : mat)
   }
 
   function box(cx, baseY, cz, w, h, d, hex, mat = MAT_STONE, roofHex = null) {
     rotBox(cx, baseY, cz, w, h, d, 0, hex, mat, roofHex)
   }
 
-  // Tapered & optionally twisted N-sided prism
+  // Tapered hipped/mansard roof or flared imperial Chinese eave block!
+  function taperedBox(cx, y0, cz, w0, d0, w1, d1, h, yaw, hex, mat = MAT_ROOF, capHex = null) {
+    const ca = C(yaw), sa = S(yaw), y1 = y0 + h
+    const pt = (lx, ly, lz) => [cx + lx * ca - lz * sa, ly, cz + lx * sa + lz * ca]
+    const b0 = pt(-w0 * 0.5, y0, -d0 * 0.5), b1 = pt(w0 * 0.5, y0, -d0 * 0.5)
+    const b2 = pt(w0 * 0.5, y0, d0 * 0.5), b3 = pt(-w0 * 0.5, y0, d0 * 0.5)
+    const t0 = pt(-w1 * 0.5, y1, -d1 * 0.5), t1 = pt(w1 * 0.5, y1, -d1 * 0.5)
+    const t2 = pt(w1 * 0.5, y1, d1 * 0.5), t3 = pt(-w1 * 0.5, y1, d1 * 0.5)
+    quad(b0, b1, t1, t0, hex, mat)
+    quad(b1, b2, t2, t1, hex, mat)
+    quad(b2, b3, t3, t2, hex, mat)
+    quad(b3, b0, t0, t3, hex, mat)
+    if (w1 > 0.25 && d1 > 0.25 && capHex !== false) {
+      quad(t0, t1, t2, t3, capHex ?? hex, mat)
+    }
+  }
+
+  // Traditional East Asian sweeping imperial double-curve hip-and-gable palace roof (庑殿/歇山顶)
+  function palaceRoof(cx, y0, cz, w, d, h, yaw, tileHex, ridgeHex = null) {
+    // Flared lower eave skirt + steeper upper ridge tier + ridge crest bar
+    taperedBox(cx, y0, cz, w * 1.14, d * 1.14, w * 0.78, d * 0.78, h * 0.36, yaw, tileHex, MAT_ROOF, false)
+    taperedBox(cx, y0 + h * 0.36, cz, w * 0.78, d * 0.78, w * 0.34, d * 0.14, h * 0.64, yaw, tileHex, MAT_ROOF, ridgeHex ?? tileHex)
+    rotBox(cx, y0 + h - 0.6, cz, w * 0.38, 1.4, max(1.5, d * 0.08), yaw, ridgeHex ?? tileHex, MAT_METAL)
+  }
+
+  // Chamfered octagonal skyscraper tier (far sleeker than a plain box!)
+  function chamferBox(cx, y0, cz, w, d, h, ch, yaw, hex, mat = MAT_GLASS, roofHex = null, scaleTop = 1.0) {
+    const hw = w * 0.5, hd = d * 0.5, c = min(ch, hw * 0.45, hd * 0.45)
+    const ca = C(yaw), sa = S(yaw)
+    const ring = (sc, y) => [
+      [-hw + c, -hd], [hw - c, -hd], [hw, -hd + c], [hw, hd - c],
+      [hw - c, hd], [-hw + c, hd], [-hw, hd - c], [-hw, -hd + c]
+    ].map(([lx, lz]) => [cx + (lx * sc) * ca - (lz * sc) * sa, y, cz + (lx * sc) * sa + (lz * sc) * ca])
+    loftRings([ring(1, y0), ring(scaleTop, y0 + h)], hex, mat, roofHex !== false, roofHex)
+  }
+
   function prism(cx, y0, cz, r0, r1, h, segs, hex, mat = MAT_GLASS, twist0 = 0, twist1 = 0, sx = 1, sz = 1, capTop = true, roofHex = null) {
     const y1 = y0 + h
     const ring0 = [], ring1 = []
@@ -95,7 +175,24 @@ export function buildRegionCity(regionId, ground) {
     }
   }
 
-  // Connect two arbitrary 3D rings (used for Shanghai Tower helical profile)
+  function dome(cx, y0, cz, rx, rz, h, segs, rings, hex, mat = MAT_COPPER) {
+    for (let r = 0; r < rings; r++) {
+      const t0 = (r / rings) * PI * 0.5
+      const t1 = ((r + 1) / rings) * PI * 0.5
+      const py0 = y0 + S(t0) * h, py1 = y0 + S(t1) * h
+      const c0 = C(t0), c1 = C(t1)
+      for (let s = 0; s < segs; s++) {
+        const a0 = (s / segs) * PI * 2, a1 = ((s + 1) / segs) * PI * 2
+        const p00 = [cx + C(a0) * rx * c0, py0, cz + S(a0) * rz * c0]
+        const p10 = [cx + C(a1) * rx * c0, py0, cz + S(a1) * rz * c0]
+        const p11 = [cx + C(a1) * rx * c1, py1, cz + S(a1) * rz * c1]
+        const p01 = [cx + C(a0) * rx * c1, py1, cz + S(a0) * rz * c1]
+        if (r === rings - 1) tri(p00, p10, [cx, y0 + h, cz], hex, mat)
+        else quad(p00, p10, p11, p01, hex, mat)
+      }
+    }
+  }
+
   function loftRings(rings, hex, mat = MAT_GLASS, capTop = true, roofHex = null) {
     const segs = rings[0].length
     for (let k = 0; k < rings.length - 1; k++) {
@@ -136,482 +233,1382 @@ export function buildRegionCity(regionId, ground) {
     }
   }
 
-  // Thin 3D beam/strut between arbitrary 3D points (for bridge cables, Pearl legs, arch hangers)
   function beam(p0, p1, halfW, hex, mat = MAT_CABLE) {
-    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2]
+    const dx = p1[0] - p0[0], dz = p1[2] - p0[2]
     let sx = -dz, sz = dx
     const sl = hypot(sx, sz)
     if (sl < 1e-3) { sx = 1; sz = 0 } else { sx /= sl; sz /= sl }
     const wx = sx * halfW, wz = sz * halfW
-    quad(
-      [p0[0] - wx, p0[1], p0[2] - wz],
-      [p0[0] + wx, p0[1], p0[2] + wz],
-      [p1[0] + wx, p1[1], p1[2] + wz],
-      [p1[0] - wx, p1[1], p1[2] - wz],
-      hex, mat
-    )
-    // Cross plane so thin cables remain visible from orthogonal angles
-    quad(
-      [p0[0], p0[1] - halfW, p0[2]],
-      [p0[0], p0[1] + halfW, p0[2]],
-      [p1[0], p1[1] + halfW, p1[2]],
-      [p1[0], p1[1] - halfW, p1[2]],
-      hex, mat
-    )
+    quad([p0[0] - wx, p0[1], p0[2] - wz], [p0[0] + wx, p0[1], p0[2] + wz], [p1[0] + wx, p1[1], p1[2] + wz], [p1[0] - wx, p1[1], p1[2] - wz], hex, mat)
+    quad([p0[0], p0[1] - halfW, p0[2]], [p0[0], p0[1] + halfW, p0[2]], [p1[0], p1[1] + halfW, p1[2]], [p1[0], p1[1] - halfW, p1[2]], hex, mat)
   }
 
   function beacon(x, y, z, r = 3.2, hex = 0xff281c) {
     box(x, y, z, r, r, r, hex, MAT_EMIT_RED)
   }
 
+  // Multi-part architectural building templates (replaces crude single boxes!)
+  function neoclassicalBldg(x, y0, z, w, h, d, yaw, stoneCol, roofCol, domeStyle = 0) {
+    const podH = min(14, h * 0.28)
+    const bodyH = h - podH
+    // Rusticated stone base podium + projecting belt course
+    rotBox(x, y0, z, w + 2.2, podH + sink, d + 2.2, yaw, stoneCol, MAT_STONE, 0x7c7366)
+    // Recessed masonry window shaft
+    rotBox(x, y0 + podH + sink, z, w, bodyH, d, yaw, stoneCol, MAT_MASONRY, false)
+    // Projecting classical stone cornice ledge
+    const top = y0 + sink + h
+    rotBox(x, top - 2.2, z, w + 2.6, 2.4, d + 2.6, yaw, 0xd8ccb8, MAT_STONE, 0x7d7466)
+    if (domeStyle === 1) {
+      // Mansard slate/terracotta roof
+      taperedBox(x, top + 0.2, z, w - 1.5, d - 1.5, w * 0.68, d * 0.68, min(9, h * 0.18), yaw, roofCol, MAT_ROOF)
+    } else if (domeStyle === 2) {
+      // Drum + verdigris copper dome cupola
+      taperedBox(x, top + 0.2, z, w - 2, d - 2, w * 0.75, d * 0.75, 5.5, yaw, roofCol, MAT_ROOF)
+      prism(x, top + 5.7, z, min(w, d) * 0.23, min(w, d) * 0.22, 6, 10, 0xd6cab4, MAT_STONE)
+      dome(x, top + 11.7, z, min(w, d) * 0.22, min(w, d) * 0.22, min(w, d) * 0.20, 10, 4, 0x45806d, MAT_COPPER)
+    } else {
+      // Rooftop penthouse / classical pediment
+      rotBox(x, top + 0.2, z, w * 0.56, min(7, h * 0.15), d * 0.56, yaw, stoneCol, MAT_MASONRY, roofCol)
+    }
+  }
+
+  function artDecoTower(x, y0, z, w, h, d, yaw, col, trimCol, addSpire = false) {
+    const h1 = h * 0.58, h2 = h * 0.26, h3 = h * 0.16
+    rotBox(x, y0, z, w + 3, min(16, h * 0.16) + sink, d + 3, yaw, trimCol, MAT_STONE, 0x5c5852)
+    chamferBox(x, y0 + sink, z, w, d, h1, 3.2, yaw, col, MAT_MASONRY, trimCol)
+    chamferBox(x, y0 + sink + h1, z, w * 0.76, d * 0.76, h2, 2.6, yaw, col, MAT_MASONRY, trimCol)
+    chamferBox(x, y0 + sink + h1 + h2, z, w * 0.52, d * 0.52, h3, 2.0, yaw, col, MAT_MASONRY, trimCol)
+    if (addSpire) prism(x, y0 + sink + h, z, 2.2, 0.4, min(26, h * 0.22), 6, 0xe2e8ee, MAT_METAL)
+  }
+
+  function modernSkyscraper(x, y0, z, w, h, d, yaw, col, roofCol, style = 0) {
+    // Retail/lobby podium
+    const podH = min(20, h * 0.14)
+    rotBox(x, y0, z, w + 7, podH + sink, d + 7, yaw, 0x7c8e9e, MAT_GLASS, roofCol)
+    if (style === 0) {
+      // Chamfered octagonal curtain-wall tower + mechanical crown + rooftop helipad/penthouse
+      chamferBox(x, y0 + sink, z, w, d, h * 0.88, min(6.5, min(w, d) * 0.22), yaw, col, MAT_GLASS, roofCol, 0.94)
+      chamferBox(x, y0 + sink + h * 0.88, z, w * 0.78, d * 0.78, h * 0.12, 4.0, yaw, col, MAT_GLASS, roofCol, 0.88)
+      if (h > 135) rotBox(x, y0 + sink + h - 3.5, z, w * 0.72, 3.2, d * 0.72, yaw, 0xd8f0ff, MAT_EMIT_WARM)
+    } else if (style === 1) {
+      // Stepped twin-volume setback curtain-wall skyscraper
+      rotBox(x, y0 + sink, z, w, h * 0.72, d, yaw, col, MAT_GLASS, roofCol)
+      rotBox(x, y0 + sink + h * 0.15, z, w * 0.62, h * 0.85, d * 1.06, yaw, col, MAT_GLASS, roofCol)
+      rotBox(x, y0 + sink + h, z, w * 0.36, min(14, h * 0.1), d * 0.42, yaw, 0x9ab0c2, MAT_METAL, roofCol)
+    } else {
+      // Diagonal-crown tapered glass prism
+      chamferBox(x, y0 + sink, z, w, d, h, min(7, min(w, d) * 0.25), yaw, col, MAT_GLASS, roofCol, 0.80)
+      taperedBox(x, y0 + sink + h, z, w * 0.72, d * 0.72, w * 0.22, d * 0.22, min(18, h * 0.12), yaw, 0xbcd4e6, MAT_METAL)
+    }
+    if (h > 145) beacon(x, y0 + sink + h + (style === 2 ? min(18, h * 0.12) : 2), z, 2.4)
+  }
+
+  function shikumenBlock(x, y0, z, w, h, d, yaw, brickCol, roofCol) {
+    rotBox(x, y0, z, w, h + sink, d, yaw, brickCol, MAT_MASONRY, false)
+    taperedBox(x, y0 + sink + h, z, w + 1.2, d + 1.2, w * 0.88, 1.2, min(6.5, h * 0.34), yaw, roofCol, MAT_ROOF)
+  }
+
   const exclusions = []
   const reserve = (x, z, r) => exclusions.push([x, z, r])
 
-  // =========================================================================
-  // 1. 上海中心大厦 Shanghai Tower (632 m) — Helical twisting rounded triangle
-  // =========================================================================
-  {
-    const x = 17436, z = 24730, y0 = gAt(x, z) - sink
-    reserve(x, z, 115)
-    // Podium base
-    prism(x, y0, z, 60, 56, 36, 12, 0x8ea4b8, MAT_GLASS, 0, 0, 1, 1, true, 0x526475)
-    const segs = 18, levels = 14
-    const rings = []
-    for (let k = 0; k <= levels; k++) {
-      const f = k / levels
-      const h = y0 + 28 + f * 598
-      const baseR = 45 * (1 - 0.44 * f)
-      const twist = f * (120 * PI / 180)
-      const ring = []
-      for (let i = 0; i < segs; i++) {
-        const a = (i / segs) * PI * 2
-        // Rounded triangle profile + signature recessed spiral V-notch at a == 0
-        const notch = i === 0 ? 0.85 : 1.0
-        const rad = baseR * (1 + 0.14 * C(3 * a)) * notch
-        const slant = f > 0.9 ? 16 * S(a + 0.4) : 0
-        ring.push([x + C(a + twist) * rad, h + slant, z + S(a + twist) * rad])
-      }
-      rings.push(ring)
-    }
-    loftRings(rings, 0x88b4cc, MAT_GLASS, true, 0x455a6e)
-    // Glowing helical crown accent ring & rooftop parapet
-    prism(x, y0 + 610, z, 28, 25, 18, 12, 0xd8f3ff, MAT_EMIT_CYAN, 2.0, 2.1, 1, 1, false)
-    beacon(x + 12, y0 + 642, z, 4.2)
-    beacon(x - 12, y0 + 634, z, 4.2)
-  }
-
-  // =========================================================================
-  // 2. 上海环球金融中心 SWFC “开瓶器” (492 m) — Hollow trapezoidal aperture!
-  // =========================================================================
-  {
-    const x = 17646, z = 24597, y0 = gAt(x, z) - sink
-    const yaw = 0.28, ca = C(yaw), sa = S(yaw)
-    const pt = (lx, ly, lz) => [x + lx * ca - lz * sa, y0 + ly, z + lx * sa + lz * ca]
-    reserve(x, z, 110)
-    // Lower tapered glass body with signature diagonal chamfered faces (0..412m)
-    const hLow = 412, w0 = 31, d0 = 31, w1 = 29, d1 = 11.5
-    const b0 = pt(-w0, 0, -d0), b1 = pt(w0, 0, -d0), b2 = pt(w0, 0, d0), b3 = pt(-w0, 0, d0)
-    const m0 = pt(-w1, hLow, -d1), m1 = pt(w1, hLow, -d1), m2 = pt(w1, hLow, d1), m3 = pt(-w1, hLow, d1)
-    quad(b0, b1, m1, m0, 0x628fb3, MAT_GLASS)
-    quad(b1, b2, m2, m1, 0x739fc2, MAT_GLASS)
-    quad(b2, b3, m3, m2, 0x628fb3, MAT_GLASS)
-    quad(b3, b0, m0, m3, 0x739fc2, MAT_GLASS)
-    quad(m0, m1, m2, m3, 0x45586b, MAT_ROOF)
-    // Left & right structural legs flanking the hollow trapezoidal aperture (412..474m)
-    const dxCol = 21.5
-    rotBox(x - dxCol * ca, y0 + hLow, z - dxCol * sa, 13.5, 64, 21.5, yaw, 0x5c8ab0, MAT_GLASS, 0x485b6e)
-    rotBox(x + dxCol * ca, y0 + hLow, z + dxCol * sa, 13.5, 64, 21.5, yaw, 0x5c8ab0, MAT_GLASS, 0x485b6e)
-    // Top skybridge / chisel beam closing the aperture (474..492m)
-    rotBox(x, y0 + 474, z, 57, 18, 17, yaw, 0x8db2cf, MAT_GLASS, 0xc8d8e6)
-    // Glowing inner aperture light strips (east/west visible!)
-    rotBox(x, y0 + 412.5, z, 30, 3.2, 22, yaw, 0x9deeff, MAT_EMIT_CYAN)
-    rotBox(x, y0 + 471.5, z, 30, 3.2, 18, yaw, 0x9deeff, MAT_EMIT_CYAN)
-    beacon(x + 25 * ca, y0 + 492, z + 25 * sa, 3.8)
-    beacon(x - 25 * ca, y0 + 492, z - 25 * sa, 3.8)
-  }
-
-  // =========================================================================
-  // 3. 金茂大厦 Jin Mao Tower (421 m) — 8-tier stepped pagoda setbacks + spire
-  // =========================================================================
-  {
-    const x = 17455, z = 24530, y0 = gAt(x, z) - sink
-    reserve(x, z, 100)
-    const tiers = [
-      [0, 68, 50], [68, 56, 45], [124, 48, 40], [172, 42, 35.5],
-      [214, 38, 31], [252, 33, 26.5], [285, 29, 22.5], [314, 26, 18.5],
-    ]
-    for (const [ty, th, tw] of tiers) {
-      box(x, y0 + ty, z, tw, th, tw, 0x7b9ab2, MAT_GLASS, 0xc4d0d9)
-      box(x, y0 + ty, z, tw * 1.07, th * 0.96, tw * 0.56, 0x95aebf, MAT_GLASS, 0xc9d4dc)
-      box(x, y0 + ty, z, tw * 0.56, th * 0.96, tw * 1.07, 0x95aebf, MAT_GLASS, 0xc9d4dc)
-      box(x, y0 + ty + th - 2.4, z, tw * 1.09, 2.4, tw * 1.09, 0xc8d4dd, MAT_METAL)
-    }
-    // Iconic tapered pagoda crown & spire (340..421m)
-    prism(x, y0 + 340, z, 15, 7.5, 42, 8, 0xbecbd6, MAT_METAL, PI / 8, PI / 8)
-    prism(x, y0 + 382, z, 5.5, 1.0, 39, 8, 0xe4eef4, MAT_METAL)
-    box(x, y0 + 379, z, 11, 4, 11, 0xfff0b8, MAT_EMIT_GOLD)
-    beacon(x, y0 + 421, z, 3.8)
-  }
-
-  // =========================================================================
-  // 4. 东方明珠广播电视塔 Oriental Pearl Tower (468 m)
-  // =========================================================================
-  {
-    const x = 16884, z = 24042, y0 = gAt(x, z) - sink
-    reserve(x, z, 115)
-    // Circular podium
-    prism(x, y0, z, 52, 46, 22, 16, 0x929da6, MAT_STONE, 0, 0, 1, 1, true, 0xb8c2ca)
-    // 3 diagonal angled struts converging on lower sphere + 3 vertical shafts to upper sphere
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * PI * 2 + 0.35
-      const rLeg = 38, rShaft = 14.5
-      beam([x + C(a) * rLeg, y0 + 8, z + S(a) * rLeg], [x + C(a) * 14, y0 + 98, z + S(a) * 14], 4.4, 0xd8dee4, MAT_STONE)
-      prism(x + C(a) * rShaft, y0 + 18, z + S(a) * rShaft, 4.6, 4.2, 245, 10, 0xd4dbe2, MAT_STONE)
-      // 3 mid-height small spheres on each vertical shaft
-      for (const my of [155, 186, 217]) {
-        sphere(x + C(a) * rShaft, y0 + my, z + S(a) * rShaft, 6.2, 10, 6, 0xd85589, MAT_METAL)
-      }
-    }
-    // Core central elevator cylinder
-    prism(x, y0 + 18, z, 6.8, 5.8, 336, 12, 0xcbd2da, MAT_STONE)
-    // Lower Large Magenta-Pink Sphere (r=25m @ 98m) + glowing equatorial ring
-    sphere(x, y0 + 98, z, 25, 18, 10, 0xd94b82, MAT_METAL)
-    prism(x, y0 + 95.5, z, 26.6, 26.6, 5, 18, 0xffd56a, MAT_EMIT_GOLD, 0, 0, 1, 1, false)
-    // Upper Large Sphere (r=22.5m @ 263m) + cyan/gold ring
-    sphere(x, y0 + 263, z, 22.5, 18, 10, 0xd94b82, MAT_METAL)
-    prism(x, y0 + 261, z, 24.0, 24.0, 4.2, 18, 0x8ef5ff, MAT_EMIT_CYAN, 0, 0, 1, 1, false)
-    // Space Capsule Sphere (r=8.2m @ 350m)
-    sphere(x, y0 + 350, z, 8.2, 12, 8, 0xe86499, MAT_METAL)
-    // Tall red/white TV antenna mast (358..468m)
-    prism(x, y0 + 358, z, 4.2, 2.4, 52, 8, 0xeef2f5, MAT_METAL)
-    prism(x, y0 + 410, z, 2.4, 1.3, 30, 8, 0xdc3c34, MAT_METAL)
-    prism(x, y0 + 440, z, 1.3, 0.7, 28, 8, 0xffffff, MAT_METAL)
-    beacon(x, y0 + 468, z, 4.2)
-  }
-
-  // =========================================================================
-  // 5. 陆家嘴 & 北外滩核心高楼群
-  // =========================================================================
-  // IFC Twin Towers (260m & 250m)
-  {
-    const x1 = 17046, z1 = 24375, x2 = 17138, z2 = 24432
-    reserve(x1, z1, 75); reserve(x2, z2, 75)
-    for (const [x, z, h, y] of [[x1, z1, 260, 0.4], [x2, z2, 250, -0.35]]) {
-      const y0 = gAt(x, z) - sink
-      prism(x, y0, z, 29, 25, h, 8, 0x8aa8c2, MAT_GLASS, y, y + 0.12, 1.25, 0.85, true, 0xb8cddb)
-      prism(x, y0 + h - 8, z, 26, 22, 7, 8, 0xbcecff, MAT_EMIT_CYAN, y + 0.12, y + 0.12, 1.22, 0.82, false)
-      beacon(x, y0 + h + 4, z, 2.6)
-    }
-  }
-  // BOC Tower (226m)
-  {
-    const x = 17189, z = 24264, y0 = gAt(x, z) - sink
-    reserve(x, z, 70)
-    rotBox(x, y0, z, 38, 212, 34, 0.2, 0x9b706c, MAT_MASONRY, 0x5c6a78)
-    rotBox(x, y0 + 18, z, 40, 178, 16, 0.2, 0x6f94b0, MAT_GLASS)
-    beacon(x, y0 + 226, z, 2.6)
-  }
-  // Bocom Financial Twin Towers (265m)
-  {
-    const x = 17360, z = 24197, y0 = gAt(x, z) - sink
-    reserve(x, z, 85)
-    rotBox(x - 24, y0, z, 28, 265, 36, 0.15, 0x6d92b0, MAT_GLASS, 0x99b3c4)
-    rotBox(x + 24, y0, z + 10, 28, 232, 34, 0.15, 0x7da0bd, MAT_GLASS, 0x99b3c4)
-    rotBox(x, y0 + 185, z + 5, 30, 12, 22, 0.15, 0xa2b9c9, MAT_GLASS)
-    beacon(x - 24, y0 + 266, z, 2.6)
-  }
-  // Sinar Mas Plaza 白玉兰广场 (320m)
-  {
-    const x = 16789, z = 22900, y0 = gAt(x, z) - sink
-    reserve(x, z, 85)
-    prism(x, y0, z, 36, 22, 306, 12, 0x7ca2be, MAT_GLASS, 0, 0.25, 1.12, 0.92, true, 0xb8d4e8)
-    prism(x, y0 + 298, z, 23.5, 19, 14, 12, 0xd8f4ff, MAT_EMIT_CYAN, 0.25, 0.25, 1.12, 0.92, false)
-    beacon(x, y0 + 320, z, 3.2)
-  }
-  // North Bund Raffles Twin Towers (263m)
-  for (const [x, z, h] of [[17427, 22766, 263], [17535, 22802, 263]]) {
-    const y0 = gAt(x, z) - sink
-    reserve(x, z, 65)
-    rotBox(x, y0, z, 34, h, 30, -0.22, 0x7999b3, MAT_GLASS, 0xb2c8d8)
-    rotBox(x, y0 + h - 5, z, 35, 5, 31, -0.22, 0xffe6a6, MAT_EMIT_WARM)
-    beacon(x, y0 + h + 3, z, 2.4)
-  }
-
-  // =========================================================================
-  // 6. 外滩万国建筑群 The Bund West Bank
-  // =========================================================================
-  // 和平饭店 Peace Hotel (77m) with iconic oxidized green copper pyramid roof
-  {
-    const x = 15950, z = 24009, y0 = gAt(x, z) - sink
-    reserve(x, z, 72)
-    box(x, y0, z, 54, 48, 42, 0xc8b99e, MAT_MASONRY, 0x8f826c)
-    box(x, y0 + 48, z, 26, 14, 24, 0xd4c6ab, MAT_MASONRY)
-    prism(x, y0 + 62, z, 16, 1.2, 17, 4, 0x3b8c74, 0.62, PI / 4, PI / 4)
-  }
-  // 江海关大楼 Customs House (79m) with golden illuminated clock faces
-  {
-    const x = 15945, z = 24364, y0 = gAt(x, z) - sink
-    reserve(x, z, 72)
-    box(x, y0, z, 52, 42, 46, 0xcdc1ab, MAT_MASONRY, 0x8a806f)
-    box(x, y0 + 42, z, 18, 30, 18, 0xd8cdb8, MAT_MASONRY, 0x7a7368)
-    // 4 golden clock faces
-    for (const [dx, dz, w, d] of [[0, -9.4, 7.2, 1.2], [0, 9.4, 7.2, 1.2], [-9.4, 0, 1.2, 7.2], [9.4, 0, 1.2, 7.2]]) {
-      box(x + dx, y0 + 57, z + dz, w, 7.2, d, 0xffe490, MAT_EMIT_GOLD)
-    }
-    prism(x, y0 + 72, z, 12, 1.5, 11, 4, 0x867c6a, MAT_STONE, PI / 4, PI / 4)
-  }
-  // 12 Historic Bund Waterfront Buildings along west bank
-  const bundList = [
-    [15948, 23845, 42, 44, 58, 0xcab89e], [15942, 23920, 44, 50, 56, 0xbfa98e],
-    [15945, 24105, 46, 46, 62, 0xd2c4ac], [15940, 24200, 46, 54, 62, 0xc4b59e],
-    [15938, 24285, 44, 42, 56, 0xcfbca0], [15942, 24455, 48, 52, 60, 0xbfa88b],
-    [15948, 24545, 50, 46, 60, 0xd6cab3], [15960, 24635, 48, 48, 58, 0xc1ae95],
-    [15975, 24725, 46, 44, 56, 0xccb99f], [15998, 24815, 44, 50, 54, 0xd0c2ab],
-    [16028, 24910, 46, 48, 56, 0xbba88f], [16060, 25010, 48, 56, 58, 0xc8b89f],
-  ]
-  for (let i = 0; i < bundList.length; i++) {
-    const [bx, bz, bw, bh, bd, col] = bundList[i]
-    const y0 = gAt(bx, bz) - sink
-    reserve(bx, bz, 55)
-    box(bx, y0, bz, bw, bh, bd, col, MAT_MASONRY, 0x7a7162)
-    if (i % 3 === 0) prism(bx, y0 + bh, bz, 11, 2, 13, 8, 0x507d6d, 0.58)
-  }
-  // 外滩金融中心 BFC (180m twin towers)
-  for (const [bx, bz] of [[16998, 25395], [16915, 25445]]) {
-    const y0 = gAt(bx, bz) - sink
-    reserve(bx, bz, 65)
-    box(bx, y0, bz, 34, 180, 32, 0x9b866d, MAT_GLASS, 0x4c453c)
-    beacon(bx, y0 + 181, bz, 2.2)
-  }
-
-  // =========================================================================
-  // 7. 浦西核心地标 (Nanjing Rd, People's Square, Jing'an, Xujiahui)
-  // =========================================================================
-  // 世茂国际广场 Shimao Intl Plaza (333m w/ twin white spires)
-  {
-    const x = 14590, z = 24619, y0 = gAt(x, z) - sink
-    reserve(x, z, 75)
-    box(x, y0, z, 42, 248, 36, 0x8eaac2, MAT_GLASS, 0xc8d8e4)
-    prism(x - 10, y0 + 248, z, 3.2, 0.6, 85, 6, 0xf2f7fb, MAT_METAL)
-    prism(x + 10, y0 + 248, z, 3.2, 0.6, 85, 6, 0xf2f7fb, MAT_METAL)
-    beacon(x - 10, y0 + 333, z, 3.0); beacon(x + 10, y0 + 333, z, 3.0)
-  }
-  // 明天广场 Tomorrow Square (285m w/ 45° rotated upper glass cube)
-  {
-    const x = 14161, z = 24818, y0 = gAt(x, z) - sink
-    reserve(x, z, 70)
-    box(x, y0, z, 36, 152, 36, 0x7c9cb8, MAT_GLASS, 0x5c7185)
-    rotBox(x, y0 + 152, z, 32, 92, 32, PI / 4, 0x94b6d0, MAT_GLASS, 0xd8e4ed)
-    prism(x, y0 + 244, z, 16, 1, 41, 4, 0xe4eff6, MAT_METAL, PI / 4, PI / 4)
-    beacon(x, y0 + 285, z, 2.8)
-  }
-  // 恒隆广场 Plaza 66 (288m & 228m), 会德丰 (270m), 港汇恒隆双塔 (262m)
-  for (const [tx, tz, th, tw, col] of [
-    [12571, 25284, 288, 36, 0x87a4bd], [12640, 25238, 228, 32, 0x9ab3c7],
-    [11952, 25861, 270, 35, 0x728fa8],
-    [10912, 28980, 262, 34, 0x82a1ba], [10992, 29020, 262, 34, 0x82a1ba],
-  ]) {
-    const y0 = gAt(tx, tz) - sink
-    reserve(tx, tz, 65)
-    box(tx, y0, tz, tw, th, tw, col, MAT_GLASS, 0xcad6e0)
-    box(tx, y0 + th - 6, tz, tw + 1.5, 6, tw + 1.5, 0xffe49c, MAT_EMIT_WARM)
-    beacon(tx, y0 + th + 3, tz, 2.6)
-  }
-  // 上海体育场 Shanghai Stadium (70m saddle ring)
-  {
-    const x = 11428, z = 30273, y0 = gAt(x, z) - sink
-    reserve(x, z, 165)
-    prism(x, y0, z, 132, 142, 42, 24, 0xd4dce3, MAT_MASONRY, 0, 0, 1, 1, false)
-    prism(x, y0 + 42, z, 148, 128, 18, 24, 0xf2f6f9, MAT_ROOF, 0, 0, 1, 1, false)
-  }
-
-  // =========================================================================
-  // 8. 世博园区地标 (China Art Museum & Mercedes-Benz Arena)
-  // =========================================================================
-  // 中华艺术宫 / 中国馆 China Art Museum (69m inverted stepped crimson Dougong crown!)
-  {
-    const x = 16380, z = 30085, y0 = gAt(x, z) - sink
-    reserve(x, z, 120)
-    // 4 massive crimson support columns
-    for (const dx of [-34, 34]) for (const dz of [-34, 34]) {
-      box(x + dx, y0, z + dz, 18, 36, 18, 0xa8221e, MAT_STONE)
-    }
-    // 5 inverted outward-stepping crimson Dougong roof tiers
-    for (let i = 0; i < 5; i++) {
-      const w = 88 + i * 16, ty = y0 + 30 + i * 8
-      box(x, ty, z, w, 7.2, w, i % 2 ? 0xc82b24 : 0xa61e1a, 0.56, 0x8f1a16)
-    }
-  }
-  // 梅赛德斯-奔驰文化中心 Mercedes-Benz Arena (45m silver UFO dome)
-  {
-    const x = 16256, z = 29641, y0 = gAt(x, z) - sink
-    reserve(x, z, 110)
-    prism(x, y0, z, 62, 82, 22, 20, 0x8aa0b2, MAT_GLASS, 0, 0, 1, 1, false)
-    prism(x, y0 + 22, z, 86, 38, 23, 20, 0xd4dde5, MAT_METAL, 0, 0, 1, 1, true, 0xe8eff5)
-  }
-
-  // =========================================================================
-  // 9. 黄浦江三大标志性大桥 (Nanpu, Yangpu, Lupu)
-  // =========================================================================
-  function cableStayedBridge(pW, pE, pylonH, deckH, deckW, aFrame = false) {
-    const dx = pE[0] - pW[0], dz = pE[1] - pW[1], span = hypot(dx, dz)
-    const dirX = dx / span, dirZ = dz / span
-    const yaw = Math.atan2(dirZ, dirX)
-    const ext = 240
-    const midX = (pW[0] + pE[0]) * 0.5, midZ = (pW[1] + pE[1]) * 0.5
-    // Elevated bridge road deck
-    rotBox(midX, deckH, midZ, span + ext * 2, 5.5, deckW, yaw, 0x76808a, MAT_STONE, 0x4b525a)
-    // Two bridge pylons + fan of steel stay cables
-    for (const [px, pz] of [pW, pE]) {
-      reserve(px, pz, 85)
-      const nX = -dirZ * (deckW * 0.55), nZ = dirX * (deckW * 0.55)
-      if (aFrame) {
-        beam([px - nX, 2, pz - nZ], [px, pylonH, pz], 4.2, 0xc8a97e, MAT_STONE)
-        beam([px + nX, 2, pz + nZ], [px, pylonH, pz], 4.2, 0xc8a97e, MAT_STONE)
-        beam([px - nX * 0.7, deckH + 34, pz - nZ * 0.7], [px + nX * 0.7, deckH + 34, pz + nZ * 0.7], 3.2, 0xc8a97e, MAT_STONE)
-      } else {
-        beam([px - nX, 2, pz - nZ], [px - nX * 0.85, pylonH, pz - nZ * 0.85], 4.0, 0xd4dade, MAT_STONE)
-        beam([px + nX, 2, pz + nZ], [px + nX * 0.85, pylonH, pz + nZ * 0.85], 4.0, 0xd4dade, MAT_STONE)
-        beam([px - nX, pylonH * 0.72, pz - nZ], [px + nX, pylonH * 0.72, pz + nZ], 3.2, 0xd4dade, MAT_STONE)
-        beam([px - nX * 0.9, pylonH * 0.92, pz - nZ * 0.9], [px + nX * 0.9, pylonH * 0.92, pz + nZ * 0.9], 3.0, 0xd4dade, MAT_STONE)
-      }
-      beacon(px, pylonH + 3, pz, 2.8)
-      // Stay cables fanning down to deck
-      for (const sgn of [-1, 1]) {
-        for (let k = 1; k <= 7; k++) {
-          const anchorDist = k * (span * 0.068)
-          const topY = pylonH - (7 - k) * 9.5
-          beam(
-            [px, topY, pz],
-            [px + dirX * anchorDist * sgn, deckH + 4, pz + dirZ * anchorDist * sgn],
-            0.95, 0xdfe8f0, MAT_CABLE
-          )
-        }
-      }
-    }
-  }
-  cableStayedBridge([16618, 27358], [17170, 27635], 150, 52, 26, false) // 南浦大桥
-  cableStayedBridge([20674, 21923], [21188, 22389], 208, 54, 28, true)  // 杨浦大桥
-
-  // 卢浦大桥 Lupu Bridge (100m parabolic twin steel arch!)
-  {
-    const pW = [14550, 29410], pE = [14970, 29606]
-    const dx = pE[0] - pW[0], dz = pE[1] - pW[1], span = hypot(dx, dz)
-    const dirX = dx / span, dirZ = dz / span
-    const yaw = Math.atan2(dirZ, dirX), midX = (pW[0] + pE[0]) * 0.5, midZ = (pW[1] + pE[1]) * 0.5
-    rotBox(midX, 46, midZ, span + 320, 5.2, 26, yaw, 0x707b85, MAT_STONE, 0x485058)
-    const nX = -dirZ * 14, nZ = dirX * 14
-    const segs = 12
-    for (let i = 0; i < segs; i++) {
-      const f0 = i / segs, f1 = (i + 1) / segs
-      const h0 = 10 + 96 * 4 * f0 * (1 - f0), h1 = 10 + 96 * 4 * f1 * (1 - f1)
-      const x0 = pW[0] + dx * f0, z0 = pW[1] + dz * f0
-      const x1 = pW[0] + dx * f1, z1 = pW[1] + dz * f1
-      for (const sgn of [-1, 1]) {
-        beam([x0 + nX * sgn, h0, z0 + nZ * sgn], [x1 + nX * sgn, h1, z1 + nZ * sgn], 3.4, 0xd8e0e6, MAT_METAL)
-        if (i > 0 && h0 > 48) {
-          beam([x0 + nX * sgn, h0, z0 + nZ * sgn], [x0 + nX * sgn, 49, z0 + nZ * sgn], 0.9, 0xd4dde5, MAT_CABLE)
-        }
-      }
-    }
-  }
-
-  // =========================================================================
-  // 10. 浦东国际机场 T1/T2 双翼航站楼 + H 型卫星厅 & 上海迪士尼城堡
-  // =========================================================================
-  {
-    const px = 45943, pz = 34041, y0 = gAt(px, pz) - sink, yaw = -16.6 * PI / 180
-    const ca = C(yaw), sa = S(yaw)
-    const put = (lx, lz, w, h, d, col, mat, roof) =>
-      rotBox(px + lx * ca - lz * sa, y0, pz + lx * sa + lz * ca, w, h, d, yaw, col, mat, roof)
-    // T1 & T2 parallel gull-wing concourses
-    put(-280, -340, 82, 34, 1180, 0x8ea6ba, MAT_GLASS, 0xdce4ea)
-    put(160, -340, 86, 36, 1220, 0x8ea6ba, MAT_GLASS, 0xdce4ea)
-    // Central main halls
-    put(-60, -340, 380, 26, 220, 0x7c97ae, MAT_GLASS, 0xcfd9e2)
-    // Iconic H-shaped Satellite Concourse (S1/S2)
-    put(-280, 920, 62, 28, 720, 0x8da4b8, MAT_GLASS, 0xdce4ea)
-    put(160, 920, 62, 28, 720, 0x8da4b8, MAT_GLASS, 0xdce4ea)
-    put(-60, 920, 440, 26, 95, 0x8da4b8, MAT_GLASS, 0xdce4ea)
-  }
-  // 上海迪士尼奇幻童话城堡 (60m)
-  {
-    const x = 31899, z = 34651, y0 = gAt(x, z) - sink
-    reserve(x, z, 95)
-    box(x, y0, z, 46, 30, 42, 0xe8dcc8, MAT_MASONRY, 0xcdbca2)
-    prism(x, y0 + 28, z, 11, 0.8, 34, 8, 0x3b6cb2, 0.62)
-    for (const [dx, dz, r, h] of [[-19, -15, 6, 22], [19, -15, 6, 22], [-19, 15, 6, 20], [19, 15, 6, 20]]) {
-      prism(x + dx, y0, z + dz, r, r, 24, 8, 0xe4d7c1, MAT_MASONRY)
-      prism(x + dx, y0 + 24, z + dz, r + 1.2, 0.5, h, 8, 0x4174bd, 0.62)
-    }
-  }
-
-  // =========================================================================
-  // 11. Dense Procedural 3D Shanghai Urban Fabric (~1,200+ Ground Buildings)
-  // =========================================================================
-  let seed = 20261226
+  let seed = regionId === 2 ? 20261226 : 20261010
   const rand = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296)
-  const pick = arr => arr[Math.floor(rand() * arr.length)]
+  const pick = arr => arr[floor(rand() * arr.length)]
 
-  const glassColors = [0x6f94b2, 0x7e9eb8, 0x5c7c96, 0x8aa8bf, 0x678399, 0x95aec2, 0x4f6d85]
-  const masonryColors = [0xc2bcb2, 0xb5afa5, 0xa89f93, 0xd0c6b5, 0x9ea3a8, 0xb8a391, 0x95999e]
-  const roofColors = [0x4c5660, 0x5b646e, 0x424a52, 0x666d74]
-
-  // Keep Pudong Runway 16L/34R & Shanghai combat pads clear
-  const pdX = 47677.8, pdZ = 34632.7, pdA = -16.6 * PI / 180
-  const pdCA = C(pdA), pdSA = S(pdA)
-  const combatPads = [[26928, 13464], [29784, 15232], [28016, 15368], [25296, 14688]]
-
-  const occupied = (x, z, rad) => {
-    if (ground(x, z) < 7.5) return true
-    const dx = x - pdX, dz = z - pdZ
-    const across = dx * pdCA + dz * pdSA
-    const along = -(dx * pdSA - dz * pdCA)
-    if (abs(across) < 720 && abs(along) < 2050) return true
-    for (const [cx, cz] of combatPads) {
-      if (hypot(x - cx, z - cz) < 220) return true
-    }
-    for (const [ex, ez, er] of exclusions) {
-      if (hypot(x - ex, z - ez) < er + rad) return true
-    }
-    return false
-  }
-
-  function populateRect(x0, z0, x1, z1, count, hMin, hMax, wMin, wMax, glassProb, allowSetback = true) {
-    let placed = 0, tries = 0
-    while (placed < count && tries < count * 5) {
-      tries++
-      const x = x0 + rand() * (x1 - x0)
-      const z = z0 + rand() * (z1 - z0)
-      const w = wMin + rand() * (wMax - wMin)
-      const d = wMin + rand() * (wMax - wMin)
-      if (occupied(x, z, max(w, d) * 0.6)) continue
-      const y0 = gAt(x, z) - sink
-      const h = hMin + (rand() ** 1.45) * (hMax - hMin)
-      const isGlass = rand() < glassProb
-      const col = isGlass ? pick(glassColors) : pick(masonryColors)
-      const mat = isGlass ? MAT_GLASS : MAT_MASONRY
-      const yaw = (rand() - 0.5) * 0.55
-      rotBox(x, y0, z, w, h, d, yaw, col, mat, pick(roofColors))
-      if (allowSetback && h > 95 && rand() < 0.45) {
-        rotBox(x, y0 + h, z, w * 0.68, h * (0.14 + rand() * 0.16), d * 0.68, yaw, col, mat, pick(roofColors))
+  // ===========================================================================
+  // REGION 2: CHINA · SHANGHAI (Exact WGS-84 Satellite-Aligned 3D City)
+  // ===========================================================================
+  if (regionId === 2) {
+    // 1. 上海中心大厦 Shanghai Tower (632 m) — 24-seg 18-tier helical twist + inner core + spiral notch
+    {
+      const x = 16921, z = 24510, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 118)
+      beginBldg(x, z, 46, 46, 0, g, g + 636, 560)
+      prism(x, y0, z, 62, 56, 38, 16, 0x8ea6ba, MAT_GLASS, 0, 0, 1, 1, true, 0x526475)
+      // Inner structural cylindrical core
+      prism(x, y0 + 28, z, 22, 15, 582, 12, 0x61849e, MAT_MASONRY, 0, 0, 1, 1, false)
+      const segs = 24, levels = 18, rings = []
+      for (let k = 0; k <= levels; k++) {
+        const f = k / levels
+        const h = y0 + 30 + f * 596
+        const baseR = 46 * (1 - 0.43 * f)
+        const twist = f * (120 * PI / 180)
+        const ring = []
+        for (let i = 0; i < segs; i++) {
+          const a = (i / segs) * PI * 2
+          const notch = i === 0 ? 0.84 : (i === 1 || i === segs - 1 ? 0.93 : 1.0)
+          const rad = baseR * (1 + 0.135 * C(3 * a)) * notch
+          const slant = f > 0.88 ? 18 * ((f - 0.88) / 0.12) * S(a + 0.45) : 0
+          ring.push([x + C(a + twist) * rad, h + slant, z + S(a + twist) * rad])
+        }
+        rings.push(ring)
       }
-      placed++
+      loftRings(rings, 0x89b7cf, MAT_GLASS, true, 0x455a6e)
+      // Sky-lobby horizontal refuge bands + glowing helical crown
+      for (const f of [0.22, 0.44, 0.66, 0.84]) {
+        const rB = 46 * (1 - 0.43 * f) * 1.02
+        prism(x, y0 + 30 + f * 596, z, rB, rB, 3.2, 18, 0xc2dced, MAT_METAL, f * 2.1, f * 2.1, 1, 1, false)
+      }
+      prism(x, y0 + 608, z, 28, 25, 18, 16, 0xd8f3ff, MAT_EMIT_CYAN, 2.0, 2.1, 1, 1, false)
+      beacon(x + 12, y0 + 642, z, 4.0); beacon(x - 12, y0 + 634, z, 4.0)
+      endBldg()
+    }
+
+    // 2. 上海环球金融中心 SWFC (492 m) — Lofted diagonal wing-chamfers + hollow aperture + skybridge pod
+    {
+      const x = 17131, z = 24377, g = gAt(x, z), y0 = g - sink
+      const yaw = 0.28, ca = C(yaw), sa = S(yaw)
+      const pt = (lx, ly, lz) => [x + lx * ca - lz * sa, y0 + ly, z + lx * sa + lz * ca]
+      reserve(x, z, 112)
+      beginBldg(x, z, 34, 34, yaw, g, g + 494, 500)
+      rotBox(x, y0, z, 72, 28, 68, yaw, 0x7a9ab5, MAT_GLASS, 0x4b5e70)
+      // Lofted 8-ring sculpted square-to-chisel diagonal bevel transition (0..412m)
+      const bodyRings = []
+      for (let k = 0; k <= 8; k++) {
+        const f = k / 8, y = 20 + f * 392
+        const cCut = f * 22.5 // diagonal corner cut growing with height!
+        const w = 32 - f * 2.5, d = 32 - f * 20.5
+        bodyRings.push([
+          pt(-w + cCut * 0.25, y, -d), pt(w - cCut * 0.25, y, -d),
+          pt(w, y, -d * 0.35), pt(w, y, d * 0.35),
+          pt(w - cCut * 0.25, y, d), pt(-w + cCut * 0.25, y, d),
+          pt(-w, y, d * 0.35), pt(-w, y, -d * 0.35)
+        ])
+      }
+      loftRings(bodyRings, 0x6492b8, MAT_GLASS, true, 0x44576a)
+      const dxCol = 21.5
+      rotBox(x - dxCol * ca, y0 + 412, z - dxCol * sa, 13.5, 64, 21.5, yaw, 0x5c8ab0, MAT_GLASS, 0x485b6e)
+      rotBox(x + dxCol * ca, y0 + 412, z + dxCol * sa, 13.5, 64, 21.5, yaw, 0x5c8ab0, MAT_GLASS, 0x485b6e)
+      // Suspended glass Skywalk 97F bridge + 100F main skybridge
+      rotBox(x, y0 + 436, z, 32, 5.2, 12, yaw, 0xa8d4ee, MAT_GLASS, 0xd4e6f2)
+      rotBox(x, y0 + 474, z, 57, 18, 17, yaw, 0x8db2cf, MAT_GLASS, 0xc8d8e6)
+      rotBox(x, y0 + 412.5, z, 30, 3.0, 22, yaw, 0x9deeff, MAT_EMIT_CYAN)
+      rotBox(x, y0 + 471.5, z, 30, 3.0, 18, yaw, 0x9deeff, MAT_EMIT_CYAN)
+      beacon(x + 25 * ca, y0 + 493, z + 25 * sa, 3.8); beacon(x - 25 * ca, y0 + 493, z - 25 * sa, 3.8)
+      endBldg()
+    }
+
+    // 3. 金茂大厦 Jin Mao Tower (421 m) — 8-tier cruciform pagoda setbacks + stainless corner ribs + lattice crown
+    {
+      const x = 16940, z = 24310, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 102)
+      beginBldg(x, z, 30, 30, 0, g, g + 422, 460)
+      box(x, y0, z, 72, 26, 72, 0x8c9aa6, MAT_MASONRY, 0x586470)
+      const tiers = [
+        [20, 56, 50], [76, 52, 45], [128, 46, 40], [174, 41, 35.5],
+        [215, 37, 31], [252, 33, 26.5], [285, 29, 22.5], [314, 26, 18.5],
+      ]
+      for (const [ty, th, tw] of tiers) {
+        box(x, y0 + ty, z, tw, th, tw, 0x7b9ab2, MAT_GLASS, 0xc4d0d9)
+        box(x, y0 + ty, z, tw * 1.10, th * 0.96, tw * 0.54, 0x98b2c4, MAT_GLASS, 0xc9d4dc)
+        box(x, y0 + ty, z, tw * 0.54, th * 0.96, tw * 1.10, 0x98b2c4, MAT_GLASS, 0xc9d4dc)
+        // Stainless corner mullions
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          box(x + sx * tw * 0.48, y0 + ty, z + sz * tw * 0.48, 3.2, th, 3.2, 0xd4dfe8, MAT_METAL)
+        }
+        box(x, y0 + ty + th - 2.4, z, tw * 1.12, 2.4, tw * 1.12, 0xd2dde6, MAT_METAL)
+      }
+      for (let c = 0; c < 4; c++) {
+        const w = 16 - c * 2.8, cy = 340 + c * 11
+        box(x, y0 + cy, z, w, 10.5, w, 0xc8d5df, MAT_METAL, 0xe4edf3)
+      }
+      box(x, y0 + 379, z, 11.5, 4.5, 11.5, 0xfff0b8, MAT_EMIT_GOLD)
+      prism(x, y0 + 384, z, 5.2, 0.8, 38, 8, 0xeaf2f7, MAT_METAL)
+      beacon(x, y0 + 422, z, 3.8)
+      endBldg()
+    }
+
+    // 4. 东方明珠广播电视塔 Oriental Pearl Tower (468 m)
+    {
+      const x = 16369, z = 23822, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 118)
+      beginBldg(x, z, 32, 32, 0, g, g + 468, 480)
+      prism(x, y0, z, 58, 52, 16, 20, 0x9aa5ae, MAT_STONE, 0, 0, 1, 1, true, 0xc2ccd4)
+      prism(x, y0 + 16, z, 42, 38, 12, 20, 0xb2bcc4, MAT_GLASS, 0, 0, 1, 1, true, 0xd0d8df)
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * PI * 2 + 0.35, b = ((i + 1) / 3) * PI * 2 + 0.35
+        beam([x + C(a) * 42, y0 + 10, z + S(a) * 42], [x + C(a) * 14, y0 + 98, z + S(a) * 14], 4.5, 0xd8dee4, MAT_STONE)
+        prism(x + C(a) * 14.5, y0 + 22, z + S(a) * 14.5, 4.6, 4.2, 242, 12, 0xd6dde4, MAT_STONE)
+        // Cross-bracing rings between the 3 vertical columns
+        for (const ry of [140, 172, 204, 234]) {
+          beam([x + C(a) * 14.5, y0 + ry, z + S(a) * 14.5], [x + C(b) * 14.5, y0 + ry, z + S(b) * 14.5], 2.1, 0xcfd7de, MAT_STONE)
+        }
+        for (const my of [140, 164, 188, 212, 234]) {
+          sphere(x + C(a) * 14.5, y0 + my, z + S(a) * 14.5, 5.8, 12, 6, 0xd95287, MAT_METAL)
+        }
+      }
+      prism(x, y0 + 22, z, 6.8, 5.8, 334, 12, 0xcbd2da, MAT_STONE)
+      sphere(x, y0 + 98, z, 25.5, 22, 12, 0xd94b82, MAT_METAL)
+      prism(x, y0 + 95.5, z, 27.0, 27.0, 5, 22, 0xffd56a, MAT_EMIT_GOLD, 0, 0, 1, 1, false)
+      sphere(x, y0 + 263, z, 22.8, 22, 12, 0xd94b82, MAT_METAL)
+      prism(x, y0 + 261, z, 24.2, 24.2, 4.4, 22, 0x8ef5ff, MAT_EMIT_CYAN, 0, 0, 1, 1, false)
+      sphere(x, y0 + 350, z, 8.5, 14, 8, 0xe86499, MAT_METAL)
+      prism(x, y0 + 358, z, 4.2, 2.4, 52, 8, 0xeef2f5, MAT_METAL)
+      prism(x, y0 + 410, z, 2.4, 1.3, 30, 8, 0xdc3c34, MAT_METAL)
+      prism(x, y0 + 440, z, 1.3, 0.7, 28, 8, 0xffffff, MAT_METAL)
+      beacon(x, y0 + 468, z, 4.2)
+      endBldg()
+    }
+
+    // 5. Lujiazui & North Bund Core Skyscrapers (Exact WGS-84)
+    for (const [x, z, h, y] of [[16531, 24155, 260, 0.4], [16623, 24212, 250, -0.35]]) {
+      const g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 75)
+      beginBldg(x, z, 26, 22, y, g, g + h, 320)
+      rotBox(x, y0, z, 68, 28, 54, y, 0x8ea6bc, MAT_GLASS, 0x5c6e80)
+      prism(x, y0 + 22, z, 29, 25, h - 22, 8, 0x8aa8c2, MAT_GLASS, y, y + 0.1, 1.25, 0.85, true, 0xb8cddb)
+      prism(x, y0 + h - 9, z, 26, 21, 8, 8, 0xbcecff, MAT_EMIT_CYAN, y + 0.1, y + 0.1, 1.22, 0.82, false)
+      beacon(x, y0 + h + 3, z, 2.6)
+      endBldg()
+    }
+    for (const [x, z, w, h, d, col, style] of [
+      [16674, 24044, 38, 226, 34, 0x6f94b0, 1], // BOC Tower
+      [16821, 23977, 30, 265, 36, 0x6d92b0, 2], // Bocom N
+      [16869, 23987, 30, 232, 34, 0x7da0bd, 2], // Bocom S
+      [16274, 22680, 46, 320, 42, 0x7ca2be, 0], // Sinar Mas Magnolia Plaza 320m
+      [16912, 22546, 36, 263, 32, 0x7999b3, 0], // North Bund Raffles W
+      [17020, 22582, 36, 263, 32, 0x7999b3, 0], // North Bund Raffles E
+    ]) {
+      const g = gAt(x, z)
+      reserve(x, z, 72)
+      beginBldg(x, z, w * 0.5, d * 0.5, 0.15, g, g + h, 300)
+      modernSkyscraper(x, g - sink, z, w, h, d, 0.15, col, 0x526270, style)
+      endBldg()
+    }
+
+    // =========================================================================
+    // 6. 外滩万国建筑博览群 + 外白渡桥 + 上海大厦 (Exact West Bank Curve!)
+    // =========================================================================
+    // West bank curve function: returns exact x of Bund Zhongshan E-1 Rd building line for any z
+    const bundBankX = z => {
+      if (z < 23500) return 15465
+      if (z < 23950) return 15425
+      if (z < 24300) return 15425 + ((z - 23950) / 350) * 65
+      if (z < 24750) return 15490 + ((z - 24300) / 450) * 230
+      return 15720 + ((z - 24750) / 550) * 340
+    }
+
+    // 上海大厦 Broadway Mansions (1934 iconic red-brick Art Deco stepped V-tower, 82m)
+    {
+      const x = 15475, z = 23275, g = gAt(x, z)
+      reserve(x, z, 72)
+      beginBldg(x, z, 36, 22, 0.1, g, g + 84, 210)
+      artDecoTower(x, g - sink, z, 32, 82, 26, 0.08, 0x9c5644, 0xc2a88e, false)
+      rotBox(x - 22, g - sink, z + 6, 26, 58, 20, -0.32, 0x9c5644, MAT_MASONRY, 0x6e4238)
+      rotBox(x + 22, g - sink, z + 6, 26, 58, 20, 0.42, 0x9c5644, MAT_MASONRY, 0x6e4238)
+      endBldg()
+    }
+
+    // 外白渡桥 Waibaidu Steel Camelback Truss Bridge across Suzhou Creek (1907 heritage landmark!)
+    {
+      const bx = 15478, z0 = 23322, z1 = 23428, deckY = 17.5
+      reserve(bx, 23375, 62)
+      beginBldg(bx, 23375, 13, 53, 0, 10, 31, 260)
+      box(bx, deckY - 1.8, 23375, 22, 2.2, z1 - z0, 0x646c73, MAT_STONE, 0x484e54)
+      // Twin-span steel Parker/camelback overhead trusses
+      for (let span = 0; span < 2; span++) {
+        const sa = z0 + span * 53, sb = sa + 53
+        const segs = 6
+        for (const side of [-9.8, 9.8]) {
+          for (let i = 0; i < segs; i++) {
+            const f0 = i / segs, f1 = (i + 1) / segs
+            const zz0 = sa + 53 * f0, zz1 = sa + 53 * f1
+            const h0 = deckY + 2 + 11.5 * S(f0 * PI), h1 = deckY + 2 + 11.5 * S(f1 * PI)
+            beam([bx + side, h0, zz0], [bx + side, h1, zz1], 0.85, 0x8d97a0, MAT_METAL)
+            beam([bx + side, deckY, zz0], [bx + side, h0, zz0], 0.65, 0x859099, MAT_METAL)
+            beam([bx + side, deckY, zz0], [bx + side, h1, zz1], 0.52, 0x7b868f, MAT_METAL)
+          }
+          // Overhead lateral sway struts
+          beam([bx - 9.8, deckY + 12.2, (sa + sb) * 0.5], [bx + 9.8, deckY + 12.2, (sa + sb) * 0.5], 0.7, 0x8d97a0, MAT_METAL)
+        }
+      }
+      endBldg()
+    }
+
+    // 外滩人民英雄纪念塔 Bund Monument (60m 3-pillar concrete obelisk) & Huangpu River Promenade Wall
+    {
+      const x = 15518, z = 23462, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 48)
+      beginBldg(x, z, 15, 15, 0, g, g + 60, 180)
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * PI * 2
+        beam([x + C(a) * 11, y0, z + S(a) * 11], [x + C(a) * 2.2, y0 + 60, z + S(a) * 2.2], 3.2, 0xd8d0c4, MAT_STONE)
+      }
+      endBldg()
+    }
+
+    // 外滩中国银行大楼 Bank of China Bund (76m Art Deco stone tower + blue Chinese pyramidal roof)
+    {
+      const x = 15426, z = 23635, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 52)
+      beginBldg(x, z, 24, 28, 0, g, g + 78, 220)
+      neoclassicalBldg(x, y0, z, 44, 58, 52, 0, 0xcabca4, 0x6e6658, 0)
+      box(x + 6, y0 + sink + 58, z, 26, 15, 28, 0xd4c7b0, MAT_MASONRY)
+      palaceRoof(x + 6, y0 + sink + 73, z, 28, 30, 8.5, 0, 0x2c568c, 0x4570a8)
+      endBldg()
+    }
+
+    // 和平饭店北楼 Peace Hotel North (77m Sassoon House w/ iconic green copper pyramid!)
+    {
+      const x = 15422, z = 23712, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 56)
+      beginBldg(x, z, 27, 23, 0, g, g + 80, 230)
+      neoclassicalBldg(x, y0, z, 52, 50, 44, 0, 0xc9ba9e, 0x7a705f, 0)
+      box(x + 10, y0 + sink + 50, z, 24, 14, 24, 0xd5c7ad, MAT_MASONRY, 0x7d7362)
+      prism(x + 10, y0 + sink + 64, z, 16.5, 1.0, 19, 4, 0x368c72, MAT_COPPER, PI / 4, PI / 4)
+      endBldg()
+    }
+
+    // 和平饭店南楼 Peace Hotel South ( Palace Hotel — Renaissance red-brick & white-stone + twin Baroque white cupolas!)
+    {
+      const x = 15422, z = 23786, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 52)
+      beginBldg(x, z, 25, 21, 0, g, g + 54, 190)
+      neoclassicalBldg(x, y0, z, 48, 38, 40, 0, 0xa85546, 0x7a4238, 1)
+      box(x, y0 + sink + 14, z, 49.2, 4.5, 41.2, 0xe2d8c8, MAT_STONE)
+      box(x, y0 + sink + 28, z, 49.2, 4.0, 41.2, 0xe2d8c8, MAT_STONE)
+      for (const dz of [-13, 13]) {
+        prism(x + 16, y0 + sink + 38, z + dz, 5.2, 4.8, 7, 8, 0xeae3d5, MAT_STONE)
+        dome(x + 16, y0 + sink + 45, z + dz, 5.0, 5.0, 6.0, 8, 4, 0xf2ece0, MAT_STONE)
+      }
+      endBldg()
+    }
+
+    // 江海关大楼 Customs House (79m Doric portico + stepped clock tower + 4 illuminated gold clock faces!)
+    {
+      const x = 15438, z = 23972, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 56)
+      beginBldg(x, z, 26, 24, 0.05, g, g + 83, 240)
+      neoclassicalBldg(x, y0, z, 50, 42, 46, 0.05, 0xcdc1ab, 0x7a7162, 0)
+      // Front Doric stone columns facing Huangpu River
+      for (let c = -2; c <= 2; c++) {
+        prism(x + 25.5, y0 + sink, z + c * 6.5, 1.8, 1.6, 22, 8, 0xdfd5c2, MAT_STONE)
+      }
+      box(x + 10, y0 + sink + 42, z, 18, 30, 18, 0xd8cdb8, MAT_MASONRY, 0x7a7368)
+      for (const [dx, dz, w, d] of [[10, -9.4, 7.4, 1.2], [10, 9.4, 7.4, 1.2], [0.6, 0, 1.2, 7.4], [19.4, 0, 1.2, 7.4]]) {
+        box(x + dx, y0 + sink + 57, z + dz, w, 7.4, d, 0xffe490, MAT_EMIT_GOLD)
+      }
+      prism(x + 10, y0 + sink + 72, z, 11.5, 3.5, 11, 8, 0x527d6e, MAT_COPPER)
+      endBldg()
+    }
+
+    // 原汇丰银行大楼 HSBC Building (Grand Neoclassical tripartite facade + signature Pantheon bronze dome!)
+    {
+      const x = 15452, z = 24062, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 60)
+      beginBldg(x, z, 28, 28, 0.08, g, g + 66, 240)
+      neoclassicalBldg(x, y0, z, 54, 42, 54, 0.08, 0xd6cab4, 0x7e7566, 0)
+      // Tripartite Corinthian portico + octagonal drum + grand Pantheon dome
+      rotBox(x + 26, y0 + sink, z, 6, 26, 28, 0.08, 0xe4dac6, MAT_STONE, 0x8e8474)
+      prism(x + 6, y0 + sink + 42, z, 15.5, 14.8, 10, 12, 0xdcd0ba, MAT_STONE)
+      dome(x + 6, y0 + sink + 52, z, 15.0, 15.0, 13.5, 14, 5, 0x4b7868, MAT_COPPER)
+      endBldg()
+    }
+
+    // Continuous 20 Historic Bund Waterfront Buildings lining the full west bank curve!
+    const bundSlots = [
+      [23515, 42, 46, 50, 0xcab89e, 1], [23575, 44, 50, 48, 0xbfa98e, 2],
+      [23850, 46, 48, 52, 0xd2c4ac, 2], [23910, 44, 44, 48, 0xc4b59e, 1],
+      [24145, 48, 52, 54, 0xbfa88b, 1], [24215, 48, 48, 52, 0xd6cab3, 2],
+      [24285, 46, 46, 50, 0xc1ae95, 1], [24355, 48, 54, 52, 0xccb99f, 2], // Bund 18 / Three on the Bund
+      [24425, 50, 50, 54, 0xd0c2ab, 1], [24495, 48, 48, 52, 0xbba88f, 2], // Waldorf Astoria Bund 2
+      [24565, 46, 44, 48, 0xc8b89f, 1], [24635, 46, 52, 50, 0xd2c3aa, 2],
+      [24705, 44, 42, 48, 0xc4b298, 1], [24775, 46, 48, 50, 0xcebda2, 0],
+      [24845, 48, 54, 50, 0xbda98e, 1], [24920, 48, 50, 52, 0xd4c6ae, 2],
+      [25000, 50, 58, 52, 0xc6b69d, 0],
+    ]
+    for (const [bz, bw, bh, bd, col, dStyle] of bundSlots) {
+      const bx = bundBankX(bz) - 5
+      const yaw = atan2(bundBankX(bz + 40) - bundBankX(bz - 40), 80)
+      const g = gAt(bx, bz)
+      reserve(bx, bz, 44)
+      beginBldg(bx, bz, bw * 0.5, bd * 0.5, -yaw, g, g + bh + 14, 175)
+      neoclassicalBldg(bx, g - sink, bz, bw, bh, bd, -yaw, col, 0x6e4b3e, dStyle)
+      endBldg()
+    }
+    // BFC Bund Finance Center Twin Towers (180m bronze-gold curtain-wall)
+    for (const [bx, bz] of [[16085, 25175], [16005, 25235]]) {
+      const g = gAt(bx, bz)
+      reserve(bx, bz, 62)
+      beginBldg(bx, bz, 20, 20, 0.25, g, g + 182, 260)
+      modernSkyscraper(bx, g - sink, bz, 36, 180, 34, 0.25, 0x9e876a, 0x4c453c, 0)
+      endBldg()
+    }
+
+    // =========================================================================
+    // 7. 外滩租界区地标与密集街区 (Bund Concession District: International & French Concessions!)
+    // =========================================================================
+    // 圣三一红礼拜堂 Holy Trinity Red Cathedral (Gothic red-brick nave + spire in Concession heart!)
+    {
+      const x = 14940, z = 24075, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 48)
+      beginBldg(x, z, 24, 18, 0.08, g, g + 58, 160)
+      shikumenBlock(x, y0, z, 44, 22, 22, 0.08, 0xa33d32, 0x4a3834)
+      shikumenBlock(x, y0, z, 18, 22, 36, 0.08, 0xa33d32, 0x4a3834)
+      box(x - 14, y0, z, 12, 34 + sink, 12, 0x9c382e, MAT_MASONRY)
+      prism(x - 14, y0 + sink + 34, z, 7.5, 0.6, 24, 6, 0x5c3e3a, MAT_ROOF)
+      endBldg()
+    }
+    // 国际饭店 Park Hotel (1934 dark-brown brick Art Deco skyscraper, 84m — once tallest in Asia!)
+    {
+      const x = 13645, z = 24420, g = gAt(x, z)
+      reserve(x, z, 54)
+      beginBldg(x, z, 22, 19, 0.1, g, g + 92, 220)
+      artDecoTower(x, g - sink, z, 40, 84, 34, 0.1, 0x5c3d34, 0x7d5a4e, true)
+      endBldg()
+    }
+    // 人民广场 · 上海市政府 & 上海大剧院 (Curved white winged roof!)
+    {
+      const x = 13885, z = 24850, g = gAt(x, z)
+      reserve(x, z, 65)
+      beginBldg(x, z, 42, 22, 0.12, g, g + 78, 220)
+      modernSkyscraper(x, g - sink, z, 78, 76, 36, 0.12, 0xbec8d2, 0x5c6670, 1)
+      endBldg()
+      const gx = 13530, gz = 24840, gg = gAt(gx, gz), gy0 = gg - sink
+      reserve(gx, gz, 65)
+      beginBldg(gx, gz, 38, 32, 0.12, gg, gg + 44, 190)
+      rotBox(gx, gy0, gz, 68, 32 + sink, 56, 0.12, 0x9ec0d8, MAT_GLASS, 0xdce6ee)
+      // Upturned winged white roof arc of Shanghai Grand Theatre
+      taperedBox(gx, gy0 + sink + 32, gz, 64, 52, 82, 66, 9, 0.12, 0xf2f6fa, MAT_STONE, 0xe8eff5)
+      endBldg()
+    }
+    // 世茂国际广场 Shimao Intl Plaza (333m) & 明天广场 Tomorrow Square (285m)
+    {
+      const x = 14075, z = 24399, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 72)
+      beginBldg(x, z, 24, 21, 0, g, g + 333, 360)
+      chamferBox(x, y0, z, 44, 38, 248 + sink, 5, 0, 0x8eaac2, MAT_GLASS, 0xc8d8e4, 0.92)
+      prism(x - 10, y0 + sink + 248, z, 3.2, 0.6, 85, 6, 0xf2f7fb, MAT_METAL)
+      prism(x + 10, y0 + sink + 248, z, 3.2, 0.6, 85, 6, 0xf2f7fb, MAT_METAL)
+      beacon(x - 10, y0 + sink + 333, z, 3.0); beacon(x + 10, y0 + sink + 333, z, 3.0)
+      endBldg()
+
+      const tx = 13646, tz = 24598, tg = gAt(tx, tz), ty0 = tg - sink
+      reserve(tx, tz, 70)
+      beginBldg(tx, tz, 22, 22, 0, tg, tg + 285, 330)
+      box(tx, ty0, tz, 38, 152 + sink, 38, 0x7c9cb8, MAT_GLASS, 0x5c7185)
+      rotBox(tx, ty0 + sink + 152, tz, 33, 92, 33, PI / 4, 0x94b6d0, MAT_GLASS, 0xd8e4ed)
+      prism(tx, ty0 + sink + 244, tz, 16, 1, 41, 4, 0xe4eff6, MAT_METAL, PI / 4, PI / 4)
+      beacon(tx, ty0 + sink + 285, tz, 2.8)
+      endBldg()
+    }
+    // Plaza 66, Wheelock Square, Grand Gateway Twins (WGS-84 aligned)
+    for (const [tx, tz, th, tw, col, st] of [
+      [12056, 25064, 288, 38, 0x87a4bd, 0], [12125, 25018, 228, 34, 0x9ab3c7, 0],
+      [11437, 25641, 270, 36, 0x728fa8, 2],
+      [10397, 28760, 262, 35, 0x82a1ba, 2], [10477, 28800, 262, 35, 0x82a1ba, 2],
+    ]) {
+      const g = gAt(tx, tz)
+      reserve(tx, tz, 65)
+      beginBldg(tx, tz, tw * 0.5, tw * 0.5, 0.1, g, g + th, 310)
+      modernSkyscraper(tx, g - sink, tz, tw, th, tw, 0.1, col, 0x586674, st)
+      endBldg()
+    }
+    // 上海体育场 Shanghai Stadium
+    {
+      const x = 10913, z = 30053, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 165)
+      beginBldg(x, z, 130, 130, 0, g, g + 60, 340)
+      prism(x, y0, z, 132, 142, 42 + sink, 24, 0xd4dce3, MAT_MASONRY, 0, 0, 1, 1, false)
+      prism(x, y0 + sink + 42, z, 148, 124, 18, 24, 0xf2f6f9, MAT_ROOF, 0, 0, 1, 1, false)
+      endBldg()
+    }
+
+    // 8. 世博园区地标 (China Art Museum & Mercedes-Benz Arena, WGS-84 aligned)
+    {
+      const x = 15865, z = 29865, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 120)
+      beginBldg(x, z, 65, 65, 0, g, g + 72, 300)
+      for (const dx of [-34, 34]) for (const dz of [-34, 34]) box(x + dx, y0, z + dz, 18, 36 + sink, 18, 0xa8221e, MAT_STONE)
+      for (let i = 0; i < 5; i++) {
+        const w = 88 + i * 16, ty = y0 + sink + 30 + i * 8
+        box(x, ty, z, w, 7.2, w, i % 2 ? 0xc82b24 : 0xa61e1a, 0.56, 0x8f1a16)
+      }
+      endBldg()
+
+      const mx = 15741, mz = 29421, mg = gAt(mx, mz), my0 = mg - sink
+      reserve(mx, mz, 110)
+      beginBldg(mx, mz, 75, 75, 0, mg, mg + 48, 280)
+      prism(mx, my0, mz, 62, 84, 22 + sink, 24, 0x8aa0b2, MAT_GLASS, 0, 0, 1, 1, false)
+      dome(mx, my0 + sink + 22, mz, 86, 86, 25, 24, 5, 0xd8e1e8, MAT_METAL)
+      endBldg()
+    }
+
+    // 9. 黄浦江三大标志性大桥 (Nanpu, Yangpu, Lupu — WGS-84 aligned across true river!)
+    function cableStayedBridge(pW, pE, pylonH, deckH, deckW, aFrame = false) {
+      const dx = pE[0] - pW[0], dz = pE[1] - pW[1], span = hypot(dx, dz)
+      const dirX = dx / span, dirZ = dz / span
+      const yaw = atan2(dirZ, dirX), ext = 240
+      const midX = (pW[0] + pE[0]) * 0.5, midZ = (pW[1] + pE[1]) * 0.5
+      beginBldg(midX, midZ, (span + ext * 2) * 0.5, deckW * 0.5, -yaw, deckH - 2, deckH + 8, 420, false)
+      rotBox(midX, deckH, midZ, span + ext * 2, 5.5, deckW, -yaw, 0x76808a, MAT_STONE, 0x4b525a)
+      endBldg()
+      for (const [px, pz] of [pW, pE]) {
+        reserve(px, pz, 85)
+        beginBldg(px, pz, 18, 18, 0, 4, pylonH, 380)
+        const nX = -dirZ * (deckW * 0.55), nZ = dirX * (deckW * 0.55)
+        if (aFrame) {
+          beam([px - nX, 2, pz - nZ], [px, pylonH, pz], 4.2, 0xc8a97e, MAT_STONE)
+          beam([px + nX, 2, pz + nZ], [px, pylonH, pz], 4.2, 0xc8a97e, MAT_STONE)
+          beam([px - nX * 0.7, deckH + 34, pz - nZ * 0.7], [px + nX * 0.7, deckH + 34, pz + nZ * 0.7], 3.2, 0xc8a97e, MAT_STONE)
+        } else {
+          beam([px - nX, 2, pz - nZ], [px - nX * 0.85, pylonH, pz - nZ * 0.85], 4.0, 0xd4dade, MAT_STONE)
+          beam([px + nX, 2, pz + nZ], [px + nX * 0.85, pylonH, pz + nZ * 0.85], 4.0, 0xd4dade, MAT_STONE)
+          beam([px - nX, pylonH * 0.72, pz - nZ], [px + nX, pylonH * 0.72, pz + nZ], 3.2, 0xd4dade, MAT_STONE)
+          beam([px - nX * 0.9, pylonH * 0.92, pz - nZ * 0.9], [px + nX * 0.9, pylonH * 0.92, pz + nZ * 0.9], 3.0, 0xd4dade, MAT_STONE)
+        }
+        beacon(px, pylonH + 3, pz, 2.8)
+        for (const sgn of [-1, 1]) {
+          for (let k = 1; k <= 7; k++) {
+            const anchorDist = k * (span * 0.068), topY = pylonH - (7 - k) * 9.5
+            beam([px, topY, pz], [px + dirX * anchorDist * sgn, deckH + 4, pz + dirZ * anchorDist * sgn], 0.95, 0xdfe8f0, MAT_CABLE)
+          }
+        }
+        endBldg()
+      }
+    }
+    cableStayedBridge([16103, 27138], [16655, 27415], 150, 52, 26, false) // 南浦大桥
+    cableStayedBridge([20159, 21703], [20673, 22169], 208, 54, 28, true)  // 杨浦大桥
+    // 卢浦大桥 Lupu Bridge
+    {
+      const pW = [14035, 29190], pE = [14455, 29386]
+      const dx = pE[0] - pW[0], dz = pE[1] - pW[1], span = hypot(dx, dz)
+      const dirX = dx / span, dirZ = dz / span, yaw = atan2(dirZ, dirX)
+      const midX = (pW[0] + pE[0]) * 0.5, midZ = (pW[1] + pE[1]) * 0.5
+      beginBldg(midX, midZ, (span + 280) * 0.5, 16, -yaw, 44, 106, 380)
+      rotBox(midX, 46, midZ, span + 320, 5.2, 26, -yaw, 0x707b85, MAT_STONE, 0x485058)
+      const nX = -dirZ * 14, nZ = dirX * 14
+      for (let i = 0; i < 12; i++) {
+        const f0 = i / 12, f1 = (i + 1) / 12
+        const h0 = 10 + 96 * 4 * f0 * (1 - f0), h1 = 10 + 96 * 4 * f1 * (1 - f1)
+        const x0 = pW[0] + dx * f0, z0 = pW[1] + dz * f0, x1 = pW[0] + dx * f1, z1 = pW[1] + dz * f1
+        for (const sgn of [-1, 1]) {
+          beam([x0 + nX * sgn, h0, z0 + nZ * sgn], [x1 + nX * sgn, h1, z1 + nZ * sgn], 3.4, 0xd8e0e6, MAT_METAL)
+          if (i > 0 && h0 > 48) beam([x0 + nX * sgn, h0, z0 + nZ * sgn], [x0 + nX * sgn, 49, z0 + nZ * sgn], 0.9, 0xd4dde5, MAT_CABLE)
+        }
+      }
+      endBldg()
+    }
+
+    // 10. 浦东国际机场航站楼 & 迪士尼城堡
+    {
+      const px = 45943, pz = 34041, g = gAt(px, pz), y0 = g - sink, yaw = -16.6 * PI / 180
+      const ca = C(yaw), sa = S(yaw)
+      const put = (lx, lz, w, h, d, col) => {
+        const wx = px + lx * ca - lz * sa, wz = pz + lx * sa + lz * ca
+        beginBldg(wx, wz, w * 0.5, d * 0.5, yaw, g, g + h, 350)
+        rotBox(wx, y0, wz, w, h + sink, d, yaw, col, MAT_GLASS, 0xdce4ea)
+        endBldg()
+      }
+      put(-280, -340, 82, 34, 1180, 0x8ea6ba)
+      put(160, -340, 86, 36, 1220, 0x8ea6ba)
+      put(-60, -340, 380, 26, 220, 0x7c97ae)
+      put(-280, 920, 62, 28, 720, 0x8da4b8)
+      put(160, 920, 62, 28, 720, 0x8da4b8)
+      put(-60, 920, 440, 26, 95, 0x8da4b8)
+    }
+    {
+      const x = 31384, z = 34431, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 95)
+      beginBldg(x, z, 26, 24, 0, g, g + 62, 240)
+      neoclassicalBldg(x, y0, z, 46, 30, 42, 0, 0xe8dcc8, 0x3b6cb2, 0)
+      prism(x, y0 + sink + 28, z, 11, 0.8, 34, 8, 0x3b6cb2, MAT_COPPER)
+      for (const [dx, dz, r, h] of [[-19, -15, 6, 22], [19, -15, 6, 22], [-19, 15, 6, 20], [19, 15, 6, 20]]) {
+        prism(x + dx, y0, z + dz, r, r, 24 + sink, 8, 0xe4d7c1, MAT_MASONRY)
+        prism(x + dx, y0 + sink + 24, z + dz, r + 1.2, 0.5, h, 8, 0x4174bd, MAT_COPPER)
+      }
+      endBldg()
+    }
+
+    // =========================================================================
+    // 11. Structured Bund Concession Street Grid (~920 Historic & Commercial Buildings!)
+    //     + ~2,300 Multi-Part Shanghai Urban Buildings
+    // =========================================================================
+    const pdX = 47677.8, pdZ = 34632.7, pdA = -16.6 * PI / 180
+    const pdCA = C(pdA), pdSA = S(pdA)
+    const shCombatPads = [[16400, 22650], [18250, 23850], [19100, 22450], [14200, 24800]]
+    const shOccupied = (x, z, rad) => {
+      if (ground(x, z) < 7.8) return true
+      const dx = x - pdX, dz = z - pdZ
+      if (abs(dx * pdCA + dz * pdSA) < 720 && abs(-(dx * pdSA - dz * pdCA)) < 2050) return true
+      for (const [cx, cz] of shCombatPads) if (hypot(x - cx, z - cz) < 165) return true
+      for (const [ex, ez, er] of exclusions) if (hypot(x - ex, z - ez) < er + rad) return true
+      return false
+    }
+
+    const stonePalette = [0xcfc2aa, 0xc4b59c, 0xd8ccb6, 0xbca98e, 0xc8baa4, 0xb8a38c]
+    const brickPalette = [0xa45c4c, 0x965446, 0xb26e5c, 0x8e7f74, 0x9c8e82]
+    const terraRoofs = [0x8c4a3c, 0x7a4236, 0x684840, 0x525c64]
+    const glassPalette = [0x6f94b2, 0x7e9eb8, 0x5c7c96, 0x8aa8bf, 0x678399, 0x95aec2, 0x557792]
+    const darkRoofs = [0x4c5660, 0x5b646e, 0x424a52, 0x666d74]
+
+    // A) Structured Bund International Concession & French Concession Street Grid!
+    // East-West avenues (Beijing Rd, Nanjing Rd, Hankou Rd, Fuzhou Rd, Yan'an Rd, Huaihai Rd, Fuxing Rd)
+    // and North-South streets (Sichuan Rd, Jiangxi Rd, Henan Rd, Shandong Rd, Xizang Rd, Chengdu Rd)
+    for (let bz = 23450; bz <= 26900; bz += 92) {
+      const eastLimit = bundBankX(min(25300, bz)) - 62
+      for (let bx = 12650; bx <= eastLimit; bx += 88) {
+        // Leave Nanjing E Rd & Yan'an Rd avenue corridors visible!
+        if (abs(bz - 23820 - (15400 - bx) * 0.24) < 26) continue
+        if (abs(bz - 24650) < 28) continue
+        const jx = bx + (rand() - 0.5) * 22
+        const jz = bz + (rand() - 0.5) * 22
+        const distBund = eastLimit - jx
+        const isFrench = jz > 25150
+        const w = 30 + rand() * 24, d = 28 + rand() * 22
+        if (shOccupied(jx, jz, max(w, d) * 0.56)) continue
+        const g = gAt(jx, jz), y0 = g - sink
+        const yaw = 0.06 + (rand() - 0.5) * 0.14
+        const rRoll = rand()
+        if (distBund < 950 && !isFrench) {
+          // Historic International Concession Hinterland (Sichuan/Jiangxi/Hankou/Fuzhou Rd financial & mercantile blocks!)
+          if (rRoll < 0.56) {
+            const h = 28 + rand() * 32
+            beginBldg(jx, jz, w * 0.5, d * 0.5, yaw, g, g + h + 8, 95 + h)
+            neoclassicalBldg(jx, y0, jz, w, h, d, yaw, pick(stonePalette), pick(terraRoofs), rand() < 0.28 ? 2 : 1)
+            endBldg()
+          } else if (rRoll < 0.84) {
+            const h = 46 + rand() * 52
+            beginBldg(jx, jz, w * 0.5, d * 0.5, yaw, g, g + h, 120 + h)
+            artDecoTower(jx, y0, jz, w, h, d, yaw, pick(rand() < 0.4 ? brickPalette : stonePalette), 0xb8aa96, rand() < 0.3)
+            endBldg()
+          } else {
+            const h = 78 + rand() * 95
+            beginBldg(jx, jz, w * 0.5, d * 0.5, yaw, g, g + h, 160 + h * 0.8)
+            modernSkyscraper(jx, y0, jz, w, h, d, yaw, pick(glassPalette), pick(darkRoofs), floor(rand() * 3))
+            endBldg()
+          }
+        } else if (isFrench) {
+          // French Concession & Xintiandi: Shikumen pitched-roof lilong lanes + European mansard blocks + commercial towers
+          if (rRoll < 0.58) {
+            const h = 16 + rand() * 14
+            beginBldg(jx, jz, w * 0.54, d * 0.42, yaw, g, g + h + 6, 80)
+            shikumenBlock(jx, y0, jz, w * 1.08, h, d * 0.82, yaw, pick(brickPalette), pick(terraRoofs))
+            endBldg()
+          } else if (rRoll < 0.85) {
+            const h = 26 + rand() * 28
+            beginBldg(jx, jz, w * 0.5, d * 0.5, yaw, g, g + h + 7, 105)
+            neoclassicalBldg(jx, y0, jz, w, h, d, yaw, pick(stonePalette), pick(terraRoofs), 1)
+            endBldg()
+          } else {
+            const h = 75 + rand() * 115
+            beginBldg(jx, jz, w * 0.5, d * 0.5, yaw, g, g + h, 165 + h * 0.7)
+            modernSkyscraper(jx, y0, jz, w, h, d, yaw, pick(glassPalette), pick(darkRoofs), floor(rand() * 3))
+            endBldg()
+          }
+        } else {
+          // People's Square / Nanjing W Rd commercial mix
+          if (rRoll < 0.42) {
+            const h = 32 + rand() * 44
+            beginBldg(jx, jz, w * 0.5, d * 0.5, yaw, g, g + h, 110 + h * 0.6)
+            artDecoTower(jx, y0, jz, w, h, d, yaw, pick(stonePalette), 0x9e9589, false)
+            endBldg()
+          } else {
+            const h = 68 + (rand() ** 1.35) * 145
+            beginBldg(jx, jz, w * 0.5, d * 0.5, yaw, g, g + h, 150 + h * 0.8)
+            modernSkyscraper(jx, y0, jz, w, h, d, yaw, pick(glassPalette), pick(darkRoofs), floor(rand() * 3))
+            endBldg()
+          }
+        }
+      }
+    }
+
+    // B) Multi-part Procedural Urban Districts across Greater Downtown Shanghai
+    function populateShanghaiZone(x0, z0, x1, z1, count, hMin, hMax, wMin, wMax, glassProb) {
+      let placed = 0, tries = 0
+      while (placed < count && tries < count * 5) {
+        tries++
+        const x = x0 + rand() * (x1 - x0), z = z0 + rand() * (z1 - z0)
+        const w = wMin + rand() * (wMax - wMin), d = wMin + rand() * (wMax - wMin)
+        if (shOccupied(x, z, max(w, d) * 0.62)) continue
+        const g = gAt(x, z), y0 = g - sink
+        const h = hMin + (rand() ** 1.4) * (hMax - hMin)
+        const yaw = (rand() - 0.5) * 0.48
+        beginBldg(x, z, w * 0.5, d * 0.5, yaw, g, g + h + 8, 90 + h * 0.85)
+        if (rand() < glassProb) {
+          modernSkyscraper(x, y0, z, w, h, d, yaw, pick(glassPalette), pick(darkRoofs), floor(rand() * 3))
+        } else if (h > 48) {
+          artDecoTower(x, y0, z, w, h, d, yaw, pick(stonePalette), 0x8e8880, false)
+        } else {
+          neoclassicalBldg(x, y0, z, w, h, d, yaw, pick(stonePalette), pick(terraRoofs), 1)
+        }
+        endBldg()
+        reserve(x, z, max(w, d) * 0.48)
+        placed++
+      }
+    }
+
+    // Lujiazui Financial Peninsula & Century Avenue dense high-rise corridor
+    populateShanghaiZone(16100, 23400, 18450, 25550, 230, 68, 225, 28, 48, 0.88)
+    // North Bund / Hongkou / Suzhou Creek North / Yangpu Waterfront (right in Shanghai combat zone!)
+    populateShanghaiZone(14600, 20800, 21200, 23380, 420, 32, 165, 26, 48, 0.58)
+    // Jing'an / Suzhou Creek West / Zhongshan Park
+    populateShanghaiZone(10200, 22400, 12650, 26800, 360, 34, 175, 26, 50, 0.55)
+    // Pudong Riverside / Lujiazui South / Expo / Century Park / Zhangjiang
+    populateShanghaiZone(15800, 25600, 24200, 31200, 480, 30, 150, 28, 52, 0.52)
+    // Xujiahui / South Puxi
+    populateShanghaiZone(9800, 26900, 15600, 31400, 320, 28, 140, 28, 50, 0.46)
+    // Pudong East / Jinqiao / Waigaoqiao
+    populateShanghaiZone(18500, 21200, 24800, 25500, 260, 28, 115, 28, 52, 0.48)
+  }
+
+  // ===========================================================================
+  // REGION 3: CHINA · TAIPEI (Exquisite Core Landmarks & ~2,800 Basin Buildings)
+  // ===========================================================================
+  if (regionId === 3) {
+    // 1. 台北 101 Taipei 101 (508 m) — 8 Flared Stacked Bamboo "Dou" Modules + Ruyi Medallions + Pinnacle Spire!
+    {
+      const x = 31833, z = 31319, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 128)
+      // Luxury Taipei 101 Shopping Mall skirt east of main tower
+      beginBldg(x + 76, z - 8, 42, 54, 0, g, g + 38, 220)
+      chamferBox(x + 76, y0, z - 8, 82, 106, 36 + sink, 10, 0, 0x8aa8b0, MAT_GLASS, 0x5c7078)
+      dome(x + 76, y0 + sink + 36, z - 8, 24, 34, 7, 14, 3, 0xb8dce2, MAT_GLASS)
+      endBldg()
+
+      beginBldg(x, z, 32, 32, 0, g, g + 508, 560)
+      // Monumental truncated pyramidal granite/emerald-glass base (0..114m)
+      const baseRing = (w, c, y) => [
+        [-w + c, -w], [w - c, -w], [w, -w + c], [w, w - c],
+        [w - c, w], [-w + c, w], [-w, w - c], [-w, -w + c]
+      ].map(([lx, lz]) => [x + lx, y0 + sink + y, z + lz])
+      loftRings([baseRing(33, 4.5, -sink), baseRing(26.5, 4.0, 62), baseRing(22.5, 3.5, 114)], 0x4b8a82, MAT_GLASS, true, 0x3b6862)
+      // Stone corner buttresses on lower 114m base
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        taperedBox(x + sx * 23, y0, z + sz * 23, 9, 9, 5.5, 5.5, 112 + sink, PI / 4, 0x8ea4a0, MAT_STONE)
+      }
+      // Giant circular Ancient Coin / Ruyi emblems on all 4 faces at y=98m!
+      for (const [dx, dz, ry] of [[0, -23.8, 0], [0, 23.8, 0], [-23.8, 0, PI / 2], [23.8, 0, PI / 2]]) {
+        rotBox(x + dx, y0 + sink + 88, z + dz, 13.5, 13.5, 2.4, ry, 0xbccdc9, MAT_METAL)
+        rotBox(x + dx, y0 + sink + 92.5, z + dz, 4.6, 4.6, 3.0, ry, 0x355c56, MAT_STONE)
+      }
+      // 8 Iconic Inverted-Trapezoid Flared Bamboo "Dou" (斗) Tiers (114m .. 448m)!
+      const jadeGlass = 0x4b8f86, eaveMetal = 0xb8d0cc
+      for (let m = 0; m < 8; m++) {
+        const mb = 114 + m * 41.75, mt = mb + 39.2
+        // Flaring outward from waist hw=18.8m -> top eave hw=23.6m!
+        loftRings([baseRing(18.8, 3.2, mb), baseRing(23.6, 4.2, mt)], jadeGlass, MAT_GLASS, false)
+        // Overhanging metallic pagoda roof eave + subtle golden night accent trim
+        chamferBox(x, y0 + sink + mt, z, 48.6, 48.6, 2.6, 4.4, 0, eaveMetal, MAT_METAL, 0x436863)
+        if (m === 7 || m % 2 === 1) {
+          chamferBox(x, y0 + sink + mt - 1.3, z, 47.8, 47.8, 1.3, 4.2, 0, 0x9ef5d8, MAT_EMIT_GREEN, false)
+        }
+        // Signature curling Ruyi (如意) crest ornaments centered on all 4 faces at every tier joint!
+        for (const [dx, dz, ry] of [[0, -23.8, 0], [0, 23.8, 0], [-23.8, 0, PI / 2], [23.8, 0, PI / 2]]) {
+          rotBox(x + dx, y0 + sink + mt - 5.5, z + dz, 8.8, 6.2, 2.2, ry, 0xc4dad6, MAT_METAL)
+        }
+      }
+      // Stepped octagonal pinnacle turret (448..468m) + glowing observation crown + ribbed 508m spire!
+      chamferBox(x, y0 + sink + 448, z, 25, 25, 13, 3.5, 0, 0x5ba39a, MAT_GLASS, 0xb8d0cc, 0.85)
+      chamferBox(x, y0 + sink + 461, z, 18, 18, 7, 2.8, 0, 0xa8ffe4, MAT_EMIT_GREEN, 0xc8deda)
+      prism(x, y0 + sink + 468, z, 5.2, 1.1, 40, 8, 0xe2eeec, MAT_METAL)
+      for (const ry of [478, 490, 500]) prism(x, y0 + sink + ry, z, 3.8 - (ry - 478) * 0.08, 3.8 - (ry - 478) * 0.08, 1.4, 8, 0xffffff, MAT_METAL)
+      beacon(x, y0 + sink + 508, z, 4.2)
+      endBldg()
+    }
+
+    // 2. 台北南山广场 Taipei Nan Shan Plaza (272 m) — Praying-hands folded crystalline triangular prism!
+    {
+      const x = 32043, z = 31287, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 92)
+      beginBldg(x, z, 27, 25, 0.35, g, g + 272, 340)
+      rotBox(x + 28, y0, z + 10, 56, 36 + sink, 46, 0.2, 0x8eaab8, MAT_GLASS, 0x5c717d)
+      // 6-sided folded diamond/triangular glass prism with sliced diagonal crown
+      const nsRings = []
+      for (let k = 0; k <= 6; k++) {
+        const f = k / 6, y = y0 + sink + f * 252
+        const s = 1 - f * 0.16
+        const cut = f > 0.78 ? (f - 0.78) / 0.22 * 22 : 0
+        nsRings.push([
+          [x - 26 * s, y + cut, z - 12 * s], [x + 4 * s, y + cut * 0.8, z - 28 * s],
+          [x + 28 * s, y, z - 8 * s], [x + 22 * s, y - cut * 0.4, z + 20 * s],
+          [x - 6 * s, y, z + 26 * s], [x - 28 * s, y + cut * 0.5, z + 10 * s]
+        ])
+      }
+      loftRings(nsRings, 0x7ab0c7, MAT_GLASS, true, 0xbcd8e6)
+      prism(x - 6, y0 + sink + 250, z - 4, 14, 4, 22, 6, 0xa8daed, MAT_GLASS)
+      beacon(x - 6, y0 + sink + 272, z - 4, 3.0)
+      endBldg()
+    }
+
+    // 3. 台北天空塔 The Sky Taipei (280 m), 国泰置地 (212 m), 远雄金融中心 (208 m)
+    {
+      // The Sky Taipei: pleated bamboo-emerald vertical fins + asymmetrical crown
+      const x = 32012, z = 30988, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 82)
+      beginBldg(x, z, 23, 23, 0.18, g, g + 280, 330)
+      chamferBox(x, y0, z, 44, 38, 256 + sink, 7, 0.18, 0x5c968e, MAT_GLASS, 0x9ec4be, 0.88)
+      taperedBox(x, y0 + sink + 256, z, 36, 30, 14, 24, 24, 0.18, 0x78b5ac, MAT_GLASS, 0xd4ece8)
+      beacon(x, y0 + sink + 280, z, 3.0)
+      endBldg()
+
+      // Cathay Landmark (212m)
+      const cx = 31972, cz = 30617, cg = gAt(cx, cz)
+      reserve(cx, cz, 70)
+      beginBldg(cx, cz, 24, 22, 0.05, cg, cg + 212, 280)
+      modernSkyscraper(cx, cg - sink, cz, 46, 212, 40, 0.05, 0x6f97b5, 0x4c5e6e, 1)
+      endBldg()
+
+      // Farglory Financial Center (208m w/ golden obelisk lotus crown!)
+      const fx = 31715, fz = 30667, fg = gAt(fx, fz), fy0 = fg - sink
+      reserve(fx, fz, 70)
+      beginBldg(fx, fz, 22, 22, 0, fg, fg + 208, 280)
+      chamferBox(fx, fy0, fz, 42, 42, 168 + sink, 6, 0, 0x688ca6, MAT_GLASS, 0xc8a862, 0.90)
+      taperedBox(fx, fy0 + sink + 168, fz, 32, 32, 16, 16, 20, 0, 0xd4af5a, MAT_METAL)
+      prism(fx, fy0 + sink + 188, fz, 8, 1.0, 20, 8, 0xffe08a, MAT_EMIT_GOLD)
+      beacon(fx, fy0 + sink + 208, fz, 2.6)
+      endBldg()
+    }
+
+    // 4. 台北大巨蛋 Taipei Dome & 国父纪念馆 Sun Yat-sen Memorial Hall
+    {
+      const x = 31357, z = 30379, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 175)
+      beginBldg(x, z, 125, 92, 0.15, g, g + 66, 360)
+      prism(x, y0, z, 104, 112, 22 + sink, 28, 0x8ea2b2, MAT_GLASS, 0.15, 0.15, 1.24, 0.92, false)
+      dome(x, y0 + sink + 20, z, 134, 98, 44, 28, 6, 0xd2dbe2, MAT_METAL)
+      endBldg()
+
+      // Sun Yat-sen Memorial Hall (Sweeping golden imperial roof!)
+      const sx = 31407, sz = 30645, sg = gAt(sx, sz), sy0 = sg - sink
+      reserve(sx, sz, 95)
+      beginBldg(sx, sz, 44, 40, 0, sg, sg + 42, 220)
+      box(sx, sy0, sz, 94, 8 + sink, 88, 0xd8d2c6, MAT_STONE, 0xb8b0a2)
+      box(sx, sy0 + sink + 8, sz, 76, 18, 70, 0xe4ddd0, MAT_MASONRY, false)
+      palaceRoof(sx, sy0 + sink + 26, sz, 84, 78, 15, 0, 0xd69424, 0xf0b840)
+      endBldg()
+    }
+
+    // 5. 中正纪念堂 + 国家戏剧院 + 国家音乐厅 + 自由广场牌楼 (CKS Memorial Hall Complex!)
+    {
+      const x = 27530, z = 31243, g = gAt(x, z), y0 = g - sink
+      const yaw = -0.42 // Liberty Square axis faces WNW toward Liberty Archway!
+      reserve(x, z, 145)
+      beginBldg(x, z, 44, 44, yaw, g, g + 74, 340)
+      // Two-tier white marble ceremonial podium + grand white front steps
+      rotBox(x, y0, z, 96, 15 + sink, 96, yaw, 0xeceff4, MAT_STONE, 0xd8dde4)
+      rotBox(x - C(yaw) * 54, y0, z - S(yaw) * 54, 28, 12 + sink, 42, yaw, 0xf2f5fa, MAT_STONE, 0xe2e6ed)
+      // Monumental white marble square hall
+      rotBox(x, y0 + sink + 15, z, 68, 31, 68, yaw, 0xf4f7fb, MAT_STONE, 0xdde2ea)
+      // Sapphire-blue octagonal double-eave pyramidal glazed-tile roof + gold finial!
+      prism(x, y0 + sink + 46, z, 46, 32, 9, 8, 0x1e4e9c, MAT_ROOF, yaw + PI / 8, yaw + PI / 8, 1, 1, false)
+      prism(x, y0 + sink + 55, z, 35, 1.8, 16, 8, 0x2258ad, MAT_ROOF, yaw + PI / 8, yaw + PI / 8)
+      sphere(x, y0 + sink + 72, z, 2.4, 8, 6, 0xffcc40, MAT_EMIT_GOLD)
+      endBldg()
+
+      // National Theater (国家戏剧院) & National Concert Hall (国家音乐厅) — Vermilion columns + sweeping golden-orange palace roofs!
+      for (const [hx, hz] of [[27258, 31082], [27313, 30955]]) {
+        const hg = gAt(hx, hz), hy0 = hg - sink
+        reserve(hx, hz, 85)
+        beginBldg(hx, hz, 36, 28, yaw, hg, hg + 44, 240)
+        rotBox(hx, hy0, hz, 78, 9 + sink, 64, yaw, 0xedeff2, MAT_STONE, 0xd6dbe0)
+        rotBox(hx, hy0 + sink + 9, hz, 64, 18, 50, yaw, 0xa8241c, MAT_MASONRY, false)
+        palaceRoof(hx, hy0 + sink + 27, hz, 72, 58, 16, yaw, 0xdc841a, 0xf5a832)
+        endBldg()
+      }
+
+      // Liberty Square 5-Arch White & Sapphire Paifang (自由广场牌楼)
+      const ax = 27117, az = 30955, ag = gAt(ax, az), ay0 = ag - sink
+      reserve(ax, az, 55)
+      beginBldg(ax, az, 8, 34, yaw, ag, ag + 32, 160)
+      const pCA = C(yaw + PI / 2), pSA = S(yaw + PI / 2)
+      for (const off of [-28, -16, -5, 5, 16, 28]) {
+        const hP = abs(off) < 8 ? 24 : abs(off) < 18 ? 20 : 17
+        rotBox(ax + pCA * off, ay0, az + pSA * off, 3.6, hP + sink, 3.6, yaw, 0xf2f5fa, MAT_STONE)
+      }
+      palaceRoof(ax, ay0 + sink + 23, az, 9, 20, 6.5, yaw, 0x1f52a3, 0x2c64bd)
+      palaceRoof(ax + pCA * 16, ay0 + sink + 19, az + pSA * 16, 8, 14, 5, yaw, 0x1f52a3)
+      palaceRoof(ax - pCA * 16, ay0 + sink + 19, az - pSA * 16, 8, 14, 5, yaw, 0x1f52a3)
+      palaceRoof(ax + pCA * 27, ay0 + sink + 16, az + pSA * 27, 7, 11, 4.2, yaw, 0x1f52a3)
+      palaceRoof(ax - pCA * 27, ay0 + sink + 16, az - pSA * 27, 7, 11, 4.2, yaw, 0x1f52a3)
+      endBldg()
+    }
+
+    // 6. 圆山大饭店 Grand Hotel Taipei (87 m on Yuanshan overlooking Keelung River & Songshan!)
+    {
+      const x = 27979, z = 26380, g = gAt(x, z), y0 = g - sink, yaw = 0.22
+      reserve(x, z, 125)
+      beginBldg(x, z, 56, 32, yaw, g, g + 87, 350)
+      // Grand stepped stone terrace on Yuanshan hillside
+      rotBox(x, y0, z, 124, 14 + sink, 74, yaw, 0xdcd6c8, MAT_STONE, 0xc2baa8)
+      // 14-story vermilion-crimson palace block with golden horizontal balcony bands
+      rotBox(x, y0 + sink + 14, z, 104, 48, 52, yaw, 0xb5241c, MAT_MASONRY, false)
+      for (const by of [24, 36, 48, 58]) {
+        rotBox(x, y0 + sink + by, z, 106.5, 2.2, 54.5, yaw, 0xe2a832, MAT_METAL)
+      }
+      // Monumental double-eave golden imperial hip-and-gable palace roof!
+      taperedBox(x, y0 + sink + 60, z, 118, 66, 96, 48, 7, yaw, 0xd9961e, MAT_ROOF, false)
+      palaceRoof(x, y0 + sink + 67, z, 98, 50, 20, yaw, 0xe3a224, 0xffc84a)
+      endBldg()
+    }
+
+    // 7. 总统府 Presidential Office Building (Red-brick & white-stone Renaissance bands + 60m central tower!)
+    {
+      const x = 26537, z = 30650, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 98)
+      beginBldg(x, z, 42, 66, 0.04, g, g + 64, 290)
+      // Rectangular courtyard perimeter wings (130m N-S × 82m E-W)
+      rotBox(x, y0, z, 82, 26 + sink, 130, 0.04, 0xa64234, MAT_MASONRY, 0x5c4c48)
+      for (const wy of [8, 16, 23]) {
+        rotBox(x, y0 + sink + wy, z, 83.6, 2.2, 131.6, 0.04, 0xe8e2d6, MAT_STONE)
+      }
+      // Iconic 60m East-facing central stepped clock/observation tower!
+      box(x + 28, y0 + sink + 26, z, 18, 22, 18, 0xa84436, MAT_MASONRY, 0xe6dfd2)
+      box(x + 28, y0 + sink + 36, z, 19.2, 2.4, 19.2, 0xebe5da, MAT_STONE)
+      prism(x + 28, y0 + sink + 48, z, 8.5, 7.8, 9, 8, 0xe8e0d2, MAT_STONE)
+      dome(x + 28, y0 + sink + 57, z, 8.0, 8.0, 7.5, 10, 4, 0x56685e, MAT_COPPER)
+      endBldg()
+    }
+
+    // 8. 台北车站商圈: 新光摩天大楼 (244m), 台北车站, 台北双星 Twin Towers (360m & 280m)
+    {
+      // Shin Kong Life Tower (244m rose-granite stepped skyscraper)
+      const x = 26880, z = 29958, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 75)
+      beginBldg(x, z, 25, 22, 0.05, g, g + 245, 320)
+      box(x, y0, z, 64, 42 + sink, 52, 0xb5867e, MAT_MASONRY, 0x6e5450)
+      chamferBox(x, y0 + sink + 42, z, 44, 38, 168, 4.5, 0.05, 0xb88880, MAT_MASONRY, 0x8e6862, 0.92)
+      taperedBox(x, y0 + sink + 210, z, 36, 32, 12, 12, 34, 0.05, 0xc89990, MAT_METAL, 0xffe0a8)
+      beacon(x, y0 + sink + 244, z, 2.8)
+      endBldg()
+
+      // Taipei Main Station (Traditional Chinese hipped palace roof!)
+      const mx = 27051, mz = 29786, mg = gAt(mx, mz), my0 = mg - sink
+      reserve(mx, mz, 115)
+      beginBldg(mx, mz, 76, 54, 0.05, mg, mg + 48, 280)
+      rotBox(mx, my0, mz, 152, 32 + sink, 108, 0.05, 0xd4cbbd, MAT_MASONRY, false)
+      palaceRoof(mx, my0 + sink + 32, mz, 156, 112, 16, 0.05, 0x8c4c38, 0xa86048)
+      endBldg()
+
+      // Taipei Twin Towers (360m C1 & 280m D1 crystalline silver-blue supertalls!)
+      for (const [tx, tz, th] of [[26690, 29705, 360], [26775, 29718, 280]]) {
+        const tg = gAt(tx, tz)
+        reserve(tx, tz, 65)
+        beginBldg(tx, tz, 23, 21, 0.08, tg, tg + th, 380)
+        modernSkyscraper(tx, tg - sink, tz, 44, th, 40, 0.08, 0x84aec9, 0x526878, 0)
+        endBldg()
+      }
+    }
+
+    // 9. 美丽华摩天轮 Miramar 100m Illuminated Emerald Ferris Wheel + Mall!
+    {
+      const x = 31125, z = 25815, g = gAt(x, z), y0 = g - sink
+      reserve(x, z, 88)
+      beginBldg(x, z, 46, 36, 0, g, g + 102, 260)
+      box(x, y0, z, 92, 32 + sink, 70, 0xc8cfd6, MAT_GLASS, 0x606b75)
+      const cy = y0 + sink + 64, R = 36, segs = 20
+      // A-frame support legs
+      for (const dz of [-7, 7]) {
+        beam([x - 22, y0 + sink + 30, z + dz], [x, cy, z + dz], 1.8, 0xdce4ec, MAT_METAL)
+        beam([x + 22, y0 + sink + 30, z + dz], [x, cy, z + dz], 1.8, 0xdce4ec, MAT_METAL)
+      }
+      // Glowing neon-emerald spoked wheel rim!
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * PI * 2, a1 = ((i + 1) / segs) * PI * 2
+        const p0 = [x + C(a0) * R, cy + S(a0) * R, z], p1 = [x + C(a1) * R, cy + S(a1) * R, z]
+        beam(p0, p1, 1.35, 0x62ff9e, MAT_EMIT_GREEN)
+        if (i % 2 === 0) beam([x, cy, z], p0, 0.55, 0x9effc4, MAT_EMIT_GREEN)
+      }
+      endBldg()
+    }
+
+    // 10. 关渡大桥 Guandu Crimson 3-Arch Steel Bridge & 大直桥 Dazhi Harp Cable-Stayed Bridge & 松山航站楼
+    {
+      // Guandu Red Arch Bridge across Tamsui River
+      const pW = [20643, 21256], pE = [21177, 21123]
+      const dx = pE[0] - pW[0], dz = pE[1] - pW[1], span = hypot(dx, dz)
+      const dirX = dx / span, dirZ = dz / span, yaw = atan2(dirZ, dirX)
+      const midX = (pW[0] + pE[0]) * 0.5, midZ = (pW[1] + pE[1]) * 0.5
+      reserve(midX, midZ, 120)
+      beginBldg(midX, midZ, span * 0.55, 16, -yaw, 22, 68, 360)
+      rotBox(midX, 24, midZ, span + 140, 4.2, 24, -yaw, 0xc82622, MAT_METAL, 0x4b525a)
+      const nX = -dirZ * 11, nZ = dirX * 11
+      for (const [fA, fB, archH] of [[0.0, 0.25, 22], [0.25, 0.75, 44], [0.75, 1.0, 22]]) {
+        for (let i = 0; i < 8; i++) {
+          const u0 = i / 8, u1 = (i + 1) / 8
+          const f0 = fA + (fB - fA) * u0, f1 = fA + (fB - fA) * u1
+          const h0 = 24 + archH * S(u0 * PI), h1 = 24 + archH * S(u1 * PI)
+          const x0 = pW[0] + dx * f0, z0 = pW[1] + dz * f0, x1 = pW[0] + dx * f1, z1 = pW[1] + dz * f1
+          for (const sgn of [-1, 1]) {
+            beam([x0 + nX * sgn, h0, z0 + nZ * sgn], [x1 + nX * sgn, h1, z1 + nZ * sgn], 2.4, 0xd42620, MAT_METAL)
+            if (i > 0) beam([x0 + nX * sgn, h0, z0 + nZ * sgn], [x0 + nX * sgn, 26, z0 + nZ * sgn], 0.75, 0xe84840, MAT_CABLE)
+          }
+        }
+      }
+      endBldg()
+
+      // Dazhi White Harp Angled-Pylon Bridge across Keelung River
+      const dS = [29789, 26685], dN = [29900, 26297]
+      const ddx = dN[0] - dS[0], ddz = dN[1] - dS[1], dSpan = hypot(ddx, ddz)
+      const dYaw = atan2(ddz, ddx), dMidX = (dS[0] + dN[0]) * 0.5, dMidZ = (dS[1] + dN[1]) * 0.5
+      reserve(dMidX, dMidZ, 95)
+      beginBldg(dMidX, dMidZ, dSpan * 0.55, 16, -dYaw, 20, 96, 320)
+      rotBox(dMidX, 22, dMidZ, dSpan + 110, 4.0, 24, -dYaw, 0xdce2e8, MAT_STONE, 0x505860)
+      const px0 = dS[0] + ddx * 0.65, pz0 = dS[1] + ddz * 0.65
+      const topP = [px0 + 18, 96, pz0 - 28]
+      beam([px0 - 10, 6, pz0], topP, 3.6, 0xf2f6fa, MAT_METAL)
+      for (let k = 1; k <= 8; k++) {
+        const fk = 0.1 + k * 0.09
+        const anc = [dS[0] + ddx * fk, 24, dS[1] + ddz * fk]
+        const mastPt = [px0 - 10 + (topP[0] - (px0 - 10)) * (0.35 + k * 0.08), 6 + 90 * (0.35 + k * 0.08), pz0 + (topP[2] - pz0) * (0.35 + k * 0.08)]
+        beam(mastPt, anc, 0.85, 0xe8eff5, MAT_CABLE)
+      }
+      endBldg()
+
+      // Taipei Songshan Airport Terminal (south of Rwy 10/28, well clear of runway!)
+      const tx = 30555, tz = 28025, tg = gAt(tx, tz), ty0 = tg - sink, tYaw = -82.81 * PI / 180 + PI / 2
+      reserve(tx, tz, 280)
+      beginBldg(tx, tz, 220, 45, tYaw, tg, tg + 52, 320)
+      rotBox(tx, ty0, tz, 440, 24 + sink, 82, tYaw, 0x9ab0c2, MAT_GLASS, 0xd8e0e8)
+      prism(tx + 90, ty0 + sink + 24, tz + 15, 7, 9, 28, 10, 0xdce3ea, MAT_STONE)
+      prism(tx + 90, ty0 + sink + 46, tz + 15, 11, 10, 6, 10, 0x7cb8d8, MAT_GLASS)
+      endBldg()
+    }
+
+    // 11. ~2,800 Multi-Part Taipei & Banqiao Urban Buildings
+    const ssX = 30624.5, ssZ = 27358.3, ssA = -82.81 * PI / 180
+    const ssCA = C(ssA), ssSA = S(ssA)
+    const tpCombatPads = [[25130, 24558], [29870, 26220], [24525, 27549], [27853, 28435]]
+
+    const tpOccupied = (x, z, rad) => {
+      const gh = ground(x, z)
+      if (gh < 8.0 || gh > 78) return true // stay on dry Taipei Basin floor, off rivers & steep hills!
+      const dx = x - ssX, dz = z - ssZ
+      const across = dx * ssCA + dz * ssSA
+      const along = -(dx * ssSA - dz * ssCA)
+      // Keep Songshan Airport Runway 10/28 & E-W approach path completely clear!
+      if (abs(across) < 580 && abs(along) < 3100) return true
+      for (const [cx, cz] of tpCombatPads) if (hypot(x - cx, z - cz) < 175) return true
+      for (const [ex, ez, er] of exclusions) if (hypot(x - ex, z - ez) < er + rad) return true
+      return false
+    }
+
+    const tpGlass = [0x6894ad, 0x5c8882, 0x7aa0b8, 0x67859c, 0x86a8bd, 0x54788f]
+    const tpMasonry = [0xc8c0b4, 0xbab2a6, 0xd4cabe, 0xa8a29a, 0xbfb0a0, 0x9fa6ac]
+    const tpTile = [0xb56856, 0x9c8f84, 0x8a929a, 0xc2b6a6]
+    const tpRoof = [0x4c5862, 0x5d6872, 0x3e6b5c, 0x6e5448]
+
+    function populateTaipeiZone(x0, z0, x1, z1, count, hMin, hMax, wMin, wMax, glassProb) {
+      let placed = 0, tries = 0
+      while (placed < count && tries < count * 6) {
+        tries++
+        const x = x0 + rand() * (x1 - x0), z = z0 + rand() * (z1 - z0)
+        const w = wMin + rand() * (wMax - wMin), d = wMin + rand() * (wMax - wMin)
+        if (tpOccupied(x, z, max(w, d) * 0.62)) continue
+        const g = gAt(x, z), y0 = g - sink
+        const h = hMin + (rand() ** 1.45) * (hMax - hMin)
+        const yaw = (rand() - 0.5) * 0.16 // Taipei's clean orthogonal E-W / N-S avenue grid!
+        beginBldg(x, z, w * 0.5, d * 0.5, yaw, g, g + h + 7, 85 + h * 0.85)
+        if (rand() < glassProb) {
+          modernSkyscraper(x, y0, z, w, h, d, yaw, pick(tpGlass), pick(tpRoof), floor(rand() * 3))
+        } else if (h > 46) {
+          artDecoTower(x, y0, z, w, h, d, yaw, pick(tpMasonry), 0x8b867e, false)
+        } else {
+          // Classic Taipei mid-rise qilou (骑楼) commercial/apartment building with rooftop penthouse
+          neoclassicalBldg(x, y0, z, w, h, d, yaw, pick(rand() < 0.45 ? tpTile : tpMasonry), pick(tpRoof), rand() < 0.35 ? 1 : 0)
+        }
+        endBldg()
+        reserve(x, z, max(w, d) * 0.48)
+        placed++
+      }
+    }
+
+    // Xinyi Planned District dense modern glass CBD around Taipei 101
+    populateTaipeiZone(30600, 29600, 33100, 32300, 280, 52, 185, 28, 48, 0.84)
+    // Downtown Core: Zhongzheng, Da'an, Zhongshan, Songshan (Ren'ai, Zhongxiao, Dunhua, Nanjing E Rd!)
+    populateTaipeiZone(25400, 28100, 31200, 33600, 860, 26, 138, 26, 48, 0.46)
+    // North Downtown: Datong, Zhongshan North, Shilin, Dazhi, Neihu Tech Park (around combat theater!)
+    populateTaipeiZone(24800, 22800, 34200, 28100, 680, 24, 118, 26, 50, 0.44)
+    // Banqiao New Taipei CBD (Mega Tower 220m cluster!) + Yonghe / Zhonghe
+    populateTaipeiZone(21100, 32600, 22600, 34400, 95, 58, 215, 28, 46, 0.78)
+    populateTaipeiZone(20200, 30800, 26800, 36800, 440, 24, 108, 26, 48, 0.36)
+    // Sanchong / Luzhou / Xinzhuang west of Tamsui River (right inside Taipei combat theater!)
+    populateTaipeiZone(19600, 24200, 24900, 30800, 440, 24, 105, 26, 50, 0.35)
+  }
+
+  // ===========================================================================
+  // SPATIAL HASH, COLLISION & 3-STAGE PROGRESSIVE BUILDING DESTRUCTION ENGINE
+  // ===========================================================================
+  const baseVerts = new Float32Array(out)
+  const verts = new Float32Array(baseVerts)
+
+  const CELL = 240
+  const grid = new Map()
+  const cellKey = (ix, iz) => (ix << 16) ^ iz
+  for (const b of buildings) {
+    const r = hypot(b.hw, b.hd)
+    const x0 = floor((b.x - r) / CELL), x1 = floor((b.x + r) / CELL)
+    const z0 = floor((b.z - r) / CELL), z1 = floor((b.z + r) / CELL)
+    for (let ix = x0; ix <= x1; ix++) {
+      for (let iz = z0; iz <= z1; iz++) {
+        const k = cellKey(ix, iz)
+        let list = grid.get(k)
+        if (!list) { list = []; grid.set(k, list) }
+        list.push(b)
+      }
     }
   }
 
-  // Lujiazui CBD dense tall glass skyscrapers
-  populateRect(16650, 23600, 18550, 25650, 130, 72, 225, 28, 52, 0.88, true)
-  // Puxi Core: Bund rear, Nanjing Rd, People's Square, Jing'an
-  populateRect(11400, 22400, 15850, 26800, 360, 34, 185, 26, 54, 0.52, true)
-  // North Bund / Hongkou / Yangpu
-  populateRect(16150, 20500, 21400, 23450, 200, 32, 155, 26, 52, 0.54, true)
-  // Pudong Century Ave / Expo / Qiantan / Zhangjiang
-  populateRect(16200, 25700, 24200, 31200, 300, 28, 135, 28, 56, 0.44, true)
-  // Xujiahui / South Puxi
-  populateRect(9900, 27000, 15500, 31400, 180, 30, 130, 28, 54, 0.42, false)
-  // Waigaoqiao / Baoshan / Pudong North Coast (Shanghai combat theater urban backdrop!)
-  populateRect(23200, 13100, 30800, 19800, 140, 22, 78, 30, 62, 0.30, false)
+  const fires = []
+  const craters = []
+  const activeCollapses = new Set()
+  const dirtyBuildings = new Set()
 
-  return new Float32Array(out)
+  function collidePlane(pos, radius = 6.5) {
+    const px = pos[0], py = pos[1], pz = pos[2]
+    const ix0 = floor((px - radius) / CELL), ix1 = floor((px + radius) / CELL)
+    const iz0 = floor((pz - radius) / CELL), iz1 = floor((pz + radius) / CELL)
+    for (let ix = ix0; ix <= ix1; ix++) {
+      for (let iz = iz0; iz <= iz1; iz++) {
+        const list = grid.get(cellKey(ix, iz))
+        if (!list) continue
+        for (let i = 0; i < list.length; i++) {
+          const b = list[i]
+          if (py - radius > b.curTopY || py + radius < b.baseY - 2) continue
+          const dx = px - b.x, dz = pz - b.z
+          const lx = dx * b.ca + dz * b.sa
+          const lz = -dx * b.sa + dz * b.ca
+          if (abs(lx) <= b.hw + radius && abs(lz) <= b.hd + radius) return b
+        }
+      }
+    }
+    return null
+  }
+
+  function hitSegment(p0, p1) {
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2]
+    const minX = floor(min(p0[0], p1[0]) / CELL), maxX = floor(max(p0[0], p1[0]) / CELL)
+    const minZ = floor(min(p0[2], p1[2]) / CELL), maxZ = floor(max(p0[2], p1[2]) / CELL)
+    if ((maxX - minX + 1) * (maxZ - minZ + 1) > 64) {
+      // Subdivide very long rays
+      const mid = [(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, (p0[2] + p1[2]) * 0.5]
+      return hitSegment(p0, mid) || hitSegment(mid, p1)
+    }
+    let bestT = 1.0001, bestB = null
+    for (let ix = minX; ix <= maxX; ix++) {
+      for (let iz = minZ; iz <= maxZ; iz++) {
+        const list = grid.get(cellKey(ix, iz))
+        if (!list) continue
+        for (let i = 0; i < list.length; i++) {
+          const b = list[i]
+          if (max(p0[1], p1[1]) < b.baseY || min(p0[1], p1[1]) > b.curTopY) continue
+          // Transform ray origin & delta into building OBB local space
+          const ox = (p0[0] - b.x) * b.ca + (p0[2] - b.z) * b.sa
+          const oz = -(p0[0] - b.x) * b.sa + (p0[2] - b.z) * b.ca
+          const rx = dx * b.ca + dz * b.sa
+          const rz = -dx * b.sa + dz * b.ca
+          let t0 = 0, t1 = bestT
+          // X slab
+          if (abs(rx) < 1e-6) { if (abs(ox) > b.hw) continue }
+          else {
+            let a = (-b.hw - ox) / rx, c = (b.hw - ox) / rx
+            if (a > c) { const tmp = a; a = c; c = tmp }
+            if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) continue
+          }
+          // Z slab
+          if (abs(rz) < 1e-6) { if (abs(oz) > b.hd) continue }
+          else {
+            let a = (-b.hd - oz) / rz, c = (b.hd - oz) / rz
+            if (a > c) { const tmp = a; a = c; c = tmp }
+            if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) continue
+          }
+          // Y slab
+          if (abs(dy) < 1e-6) { if (p0[1] < b.baseY || p0[1] > b.curTopY) continue }
+          else {
+            let a = (b.baseY - p0[1]) / dy, c = (b.curTopY - p0[1]) / dy
+            if (a > c) { const tmp = a; a = c; c = tmp }
+            if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) continue
+          }
+          if (t0 < bestT && t0 <= 1) {
+            bestT = max(0, t0)
+            bestB = b
+          }
+        }
+      }
+    }
+    if (!bestB) return null
+    return {
+      b: bestB,
+      t: bestT,
+      pos: [p0[0] + dx * bestT, p0[1] + dy * bestT, p0[2] + dz * bestT]
+    }
+  }
+
+  function damageBuilding(b, hitPos, power, gpu) {
+    if (!b || !b.destructible || b.state === 3) return 'hit'
+    dirtyBuildings.add(b)
+    b.hp = max(0, b.hp - power)
+    const ratio = b.hp / b.maxHp
+
+    // Stage 1: Immediate localized facade scorching, shattered matte windows & impact denting
+    const blastR = clampR(26 + power * 0.34, 24, 95)
+    const r2 = blastR * blastR
+    for (let i = b.vStart; i < b.vEnd; i += 12) {
+      const vx = verts[i], vy = verts[i + 1], vz = verts[i + 2]
+      const d2 = (vx - hitPos[0]) ** 2 + (vy - hitPos[1]) ** 2 + (vz - hitPos[2]) ** 2
+      if (d2 < r2) {
+        const k = 1 - Math.sqrt(d2) / blastR
+        const charK = 0.45 + 0.48 * k
+        verts[i + 8] = verts[i + 8] * (1 - charK) + 0.13 * charK
+        verts[i + 9] = verts[i + 9] * (1 - charK) + 0.11 * charK
+        verts[i + 10] = verts[i + 10] * (1 - charK) + 0.10 * charK
+        // Break reflective glass / glowing neon into charred matte masonry rubble
+        if (verts[i + 11] > 0.5 || verts[i + 11] < 0) verts[i + 11] = MAT_RUBBLE
+      }
+    }
+    if (b.state < 1 && ratio < 0.96) b.state = 1
+
+    // Stage 2: Persistent structural fire & rising black smoke column!
+    if (ratio < 0.62 && !b.fire) {
+      b.state = max(b.state, 2)
+      b.fire = {
+        b,
+        pos: [
+          b.x + (hitPos[0] - b.x) * 0.65,
+          clampR(hitPos[1], b.baseY + 6, b.curTopY - 3),
+          b.z + (hitPos[2] - b.z) * 0.65
+        ],
+        radius: clampR(max(b.hw, b.hd) * 0.65, 10, 32),
+        intensity: 1.0,
+        age: 0,
+        life: 65,
+        collapseDust: 0
+      }
+      fires.push(b.fire)
+    } else if (b.fire) {
+      b.fire.intensity = min(1.8, b.fire.intensity + 0.25)
+      b.fire.age = max(0, b.fire.age - 4)
+    }
+
+    // Stage 3: Structural failure -> Animated pancake collapse into smoldering rubble mound!
+    if (b.hp <= 0) {
+      b.state = 3
+      b.collapsing = true
+      b.collapseT = 0
+      activeCollapses.add(b)
+      const crRad = clampR(max(b.hw, b.hd) * 1.65, 28, 92)
+      craters.push({x: b.x, z: b.z, r: crRad, age: 0, life: 45})
+      if (craters.length > 10) craters.shift()
+      if (!b.fire) {
+        b.fire = {b, pos: [b.x, b.baseY + 8, b.z], radius: clampR(max(b.hw, b.hd) * 0.85, 14, 38), intensity: 1.45, age: 0, life: 26, collapseDust: 1.0}
+        fires.push(b.fire)
+      } else {
+        b.fire.pos = [b.x, b.baseY + 8, b.z]
+        b.fire.intensity = 1.55
+        b.fire.life = max(b.fire.age + 24, b.fire.life)
+        b.fire.collapseDust = 1.0
+      }
+      gpu?.updateCitySlice?.(b.vStart, verts.subarray(b.vStart, b.vEnd))
+      return 'collapse'
+    }
+
+    gpu?.updateCitySlice?.(b.vStart, verts.subarray(b.vStart, b.vEnd))
+    return b.state >= 2 ? 'fire' : 'hit'
+  }
+
+  function damageRadius(pos, radius, power, gpu) {
+    let collapsed = 0
+    const ix0 = floor((pos[0] - radius) / CELL), ix1 = floor((pos[0] + radius) / CELL)
+    const iz0 = floor((pos[2] - radius) / CELL), iz1 = floor((pos[2] + radius) / CELL)
+    const seen = new Set()
+    for (let ix = ix0; ix <= ix1; ix++) {
+      for (let iz = iz0; iz <= iz1; iz++) {
+        const list = grid.get(cellKey(ix, iz))
+        if (!list) continue
+        for (const b of list) {
+          if (seen.has(b) || !b.destructible || b.state === 3) continue
+          seen.add(b)
+          const d = hypot(b.x - pos[0], b.z - pos[2]) - max(b.hw, b.hd)
+          if (d < radius && pos[1] >= b.baseY - 35 && pos[1] <= b.curTopY + radius) {
+            const falloff = 1 - max(0, d) / radius
+            if (damageBuilding(b, pos, power * falloff, gpu) === 'collapse') collapsed++
+          }
+        }
+      }
+    }
+    return collapsed
+  }
+
+  function update(dt, gpu) {
+    if (dt <= 0) return
+    for (const b of activeCollapses) {
+      b.collapseT += dt
+      const dur = clampR(1.35 + (b.topY - b.baseY) * 0.0045, 1.35, 3.1)
+      const u = min(1, b.collapseT / dur)
+      const e = u * u // gravity-accelerated pancake collapse!
+      const origH = max(12, b.topY - b.baseY)
+      const rubbleTop = b.baseY + min(14, 4.5 + origH * 0.055)
+      b.curTopY = b.topY * (1 - e) + rubbleTop * e
+
+      for (let i = b.vStart; i < b.vEnd; i += 12) {
+        const bx = baseVerts[i], by = baseVerts[i + 1], bz = baseVerts[i + 2]
+        const relY = max(0, by - b.baseY)
+        const hHash = ((i * 2654435761) >>> 24) / 255
+        const targetY = by < b.baseY ? by : b.baseY + 2.5 + hHash * min(11, 3.5 + origH * 0.05)
+        const spread = 1 + e * 0.24 * (1 - relY / (origH + 10))
+        verts[i] = b.x + (bx - b.x) * spread + relY * b.tiltX * sinCollapse(u)
+        verts[i + 1] = by * (1 - e) + targetY * e
+        verts[i + 2] = b.z + (bz - b.z) * spread + relY * b.tiltZ * sinCollapse(u)
+        // Darken collapsing structure into dusty concrete rubble
+        verts[i + 8] = baseVerts[i + 8] * (1 - 0.58 * u) + 0.22 * (0.58 * u)
+        verts[i + 9] = baseVerts[i + 9] * (1 - 0.58 * u) + 0.20 * (0.58 * u)
+        verts[i + 10] = baseVerts[i + 10] * (1 - 0.58 * u) + 0.18 * (0.58 * u)
+        verts[i + 11] = MAT_RUBBLE
+      }
+      gpu?.updateCitySlice?.(b.vStart, verts.subarray(b.vStart, b.vEnd))
+      if (u >= 1) activeCollapses.delete(b)
+    }
+
+    for (let i = fires.length - 1; i >= 0; i--) {
+      const f = fires[i]
+      f.age += dt
+      if (f.collapseDust > 0) f.collapseDust = max(0, f.collapseDust - dt * 0.14)
+      if (f.b.collapsing || f.b.state === 3) {
+        f.pos[1] = min(f.pos[1], f.b.curTopY + 2)
+      }
+      if (f.age >= f.life) {
+        f.b.fire = null
+        fires.splice(i, 1)
+      }
+    }
+
+    for (let i = craters.length - 1; i >= 0; i--) {
+      craters[i].age += dt
+      if (craters[i].age >= craters[i].life) craters.splice(i, 1)
+    }
+  }
+
+  function reset(gpu) {
+    if (!dirtyBuildings.size && !fires.length && !craters.length) return
+    for (const b of dirtyBuildings) {
+      verts.set(baseVerts.subarray(b.vStart, b.vEnd), b.vStart)
+      b.hp = b.maxHp
+      b.curTopY = b.topY
+      b.state = 0
+      b.collapsing = false
+      b.collapseT = 0
+      b.fire = null
+    }
+    dirtyBuildings.clear()
+    activeCollapses.clear()
+    fires.length = 0
+    craters.length = 0
+    gpu?.setCity?.(verts)
+  }
+
+  return {
+    verts,
+    buildings,
+    fires,
+    craters,
+    collidePlane,
+    hitSegment,
+    damageBuilding,
+    damageRadius,
+    update,
+    reset
+  }
 }
+
+const clampR = (v, a, b) => min(b, max(a, v))
+const sinCollapse = u => Math.sin(min(1, u * 1.35) * PI * 0.5)

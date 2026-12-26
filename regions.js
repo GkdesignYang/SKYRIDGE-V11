@@ -27,6 +27,11 @@ const shanghaiStrip = -16.6 * D
 const shanghaiAxes = axes(shanghaiStrip)
 const runShanghai = (d, y = 2.3, x = 0) => place(shanghaiField, shanghaiAxes, x, y, d)
 
+const taipeiField = [1125.90 * E, 16.24, 1005.82 * E]
+const taipeiStrip = -82.81 * D
+const taipeiAxes = axes(taipeiStrip)
+const runTaipei = (d, y = 2.3, x = 0) => place(taipeiField, taipeiAxes, x, y, d)
+
 export const regions = [
   {
     id: 0,
@@ -115,28 +120,65 @@ export const regions = [
     strip: shanghaiStrip,
     fieldAxes: shanghaiAxes,
     deckY: 18.55,
-    hangarPos: [16420, 480, 23780],
+    hangarPos: [15250, 430, 23180],
     missions: [
-      {name: '陆家嘴穿越', blurb: '自吴淞口长江口出发，沿黄浦江掠过陆家嘴三件套、东方明珠与外滩，经迪士尼至浦东东岸与长兴岛。', sky: 0, start: route(690, 310, 560), heading: 186, points: [route(615, 760, 520), route(600, 960, 660), route(1170, 1270, 600), route(1720, 1080, 660), route(1460, 640, 700), route(1280, 340, 760)]},
-      {name: '东海台风', blurb: '顶风穿越东海台风雷雨带，经横沙岛、浦东海岸与黄浦江返回上海市中心。', sky: 2, start: route(1820, 480, 1120), heading: 232, points: [route(1680, 860, 1040), route(1420, 1180, 960), route(980, 1060, 860), route(640, 880, 740), route(680, 420, 620)]},
+      {name: '陆家嘴穿越', blurb: '自吴淞口长江口出发，沿黄浦江掠过外滩万国建筑群、陆家嘴三件套与东方明珠，经迪士尼至浦东东岸与长兴岛。', sky: 0, start: route(690, 310, 560), heading: 186, points: [[16100, 520, 23900], [16300, 650, 25200], route(1170, 1270, 600), route(1720, 1080, 660), route(1460, 640, 700), route(1280, 340, 760)]},
+      {name: '东海台风', blurb: '顶风穿越东海台风雷雨带，经横沙岛、浦东海岸与黄浦江返回上海市中心。', sky: 2, start: route(1820, 480, 1120), heading: 232, points: [route(1680, 860, 1040), route(1420, 1180, 960), route(980, 1060, 860), [16900, 740, 24400], route(680, 420, 620)]},
       {name: '浦东冷舱起飞', blurb: '在浦东机场 34R 跑道完成冷舱启动，离地后沿长江口北向爬升。', sky: 0, start: runShanghai(1120), heading: -16.6, points: [runShanghai(-1690, 230), route(1320, 960, 820)]},
       {name: '浦东黄昏着陆', blurb: '沿浦东 16L 跑道中心线在落日余晖中进场，轻柔接地并刹停。', sky: 1, start: runShanghai(-2770, 134), heading: 163.4, points: [runShanghai(-760, 2)]},
-      {name: '上海自由飞行', blurb: '自由探索约 56 × 56 公里真实上海卫星地貌与 3D 陆家嘴/外滩天际线。点击小地图规划航线。', sky: 0, start: route(630, 845, 560), heading: 152, points: []}
+      {name: '上海自由飞行', blurb: '自由探索约 56 × 56 公里真实上海卫星地貌与 3D 外滩租界区/陆家嘴天际线。点击小地图规划航线。', sky: 0, start: [15200, 520, 22900], heading: 152, points: []}
     ],
     landscapes: [
-      {name: '陆家嘴三件套', start: [15850, 290, 24500], heading: 82, sunAngle: -45, sky: 0},
-      {name: '外滩黄浦江', start: [16320, 175, 25550], heading: 10, sunAngle: -105, sky: 0},
+      {name: '陆家嘴三件套', start: [15280, 285, 24250], heading: 84, sunAngle: -45, sky: 0},
+      {name: '外滩租界区', start: [15780, 175, 25080], heading: 342, sunAngle: -105, sky: 0},
       {name: '浦东机场通场', start: route(1720, 1410, 165), heading: 344, sunAngle: -35, sky: 0},
       {name: '吴淞口长江', start: route(740, 310, 210), heading: 112, sunAngle: 20, sky: 3},
       {name: '长兴岛海湾', start: route(1280, 450, 260), heading: 80, sunAngle: 15, sky: 0},
       {name: '东海落日高空', start: route(1580, 1120, 920), heading: 290, sunAngle: -88, sky: 1}
     ],
     battle: {
-      center: [28150, 14000],
-      start: [28150, 1180, 9600],
-      startAc130: [28150, 1180, 10800],
-      pads: [[26928, 13464], [29784, 15232], [28016, 15368], [25296, 14688], [29240, 11424]],
-      airOrigin: [28150, 11500]
+      center: [16450, 23850],
+      start: [16450, 1180, 19800],
+      startAc130: [16450, 1180, 20800],
+      pads: [[16400, 22650], [18250, 23850], [19100, 22450], [14200, 24800], [15850, 24100]],
+      airOrigin: [16450, 21200]
+    }
+  },
+  {
+    id: 3,
+    key: 'taipei',
+    name: '中国 · 台北',
+    shortName: '台北',
+    loading: '正在载入台北空域',
+    airportLabel: '松山机场',
+    hasStory: false,
+    assets: {land: 'taipei-alps.jpg', heights: 'taipei-height.png', relief: 'taipei-relief.jpg'},
+    field: taipeiField,
+    strip: taipeiStrip,
+    fieldAxes: taipeiAxes,
+    deckY: 18.55,
+    hangarPos: [30880, 440, 30420],
+    missions: [
+      {name: '台北盆地穿越', blurb: '自信义东侧出发，掠过台北 101、中正纪念堂、总统府与圆山大饭店，沿淡水河经关渡直抵台湾海峡。', sky: 0, start: [34200, 560, 31450], heading: 274, points: [[31800, 540, 31150], [27100, 480, 30950], [27980, 520, 26500], [21100, 560, 21300], [16400, 620, 15900], [18200, 720, 10800]]},
+      {name: '台湾海峡风暴', blurb: '顶风穿越淡水河口雷雨锋面，经关渡大桥、圆山、松山机场返回信义核心区。', sky: 2, start: [14500, 1120, 13500], heading: 136, points: [[19200, 1020, 18500], [24200, 920, 23800], [28000, 840, 26400], [30600, 760, 27500], [31800, 680, 31100]]},
+      {name: '松山冷舱起飞', blurb: '在台北松山机场 28 跑道完成冷舱启动，离地后掠过圆山向淡水河方向爬升。', sky: 0, start: runTaipei(1120), heading: -82.81, points: [runTaipei(-1690, 230), [24500, 760, 26200]]},
+      {name: '松山黄昏着陆', blurb: '沿松山机场 10 跑道中心线在落日余晖中越过基隆河进场，轻柔接地并刹停。', sky: 1, start: runTaipei(-2770, 134), heading: 97.19, points: [runTaipei(-760, 2)]},
+      {name: '台北自由飞行', blurb: '自由探索约 56 × 56 公里真实台北盆地、阳明山与 3D 台北 101 天际线。点击小地图规划航线。', sky: 0, start: [29400, 620, 29800], heading: 125, points: []}
+    ],
+    landscapes: [
+      {name: '信义101大楼', start: [30250, 295, 31180], heading: 95, sunAngle: -42, sky: 0},
+      {name: '中正纪念堂', start: [26200, 175, 30760], heading: 108, sunAngle: -30, sky: 0},
+      {name: '圆山大饭店', start: [28350, 190, 27550], heading: 344, sunAngle: -15, sky: 0},
+      {name: '松山机场通场', start: [32400, 165, 27580], heading: 277, sunAngle: -35, sky: 0},
+      {name: '淡水河口落日', start: [18800, 240, 18200], heading: 315, sunAngle: -88, sky: 1},
+      {name: '阳明山俯瞰', start: [29200, 1180, 20600], heading: 168, sunAngle: 25, sky: 3}
+    ],
+    battle: {
+      center: [25400, 25200],
+      start: [25400, 1180, 20800],
+      startAc130: [25400, 1180, 21900],
+      pads: [[25130, 24558], [29870, 26220], [24525, 27549], [27853, 28435], [20563, 19584]],
+      airOrigin: [25400, 22600]
     }
   }
 ]

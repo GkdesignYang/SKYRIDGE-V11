@@ -27,6 +27,7 @@ uniform vec3 precip;
 uniform sampler2D finishMap,understory;
 uniform vec4 dynPos[4];
 uniform vec4 dynCol[4];
+uniform vec4 craters[8];
 float heightMetres(ivec2 ij){
  return max(3.,dot(floor(texelFetch(heights,ij,0).rg*255.+.5),vec2(32.,.125))-10.);
 }
@@ -560,6 +561,26 @@ void main(){
      lit*=1.-vec3(1.,.94,.80)*textureLod(understory,rootUV,0.).r;
     lit*=1.-rain*.16;
     lit+=flash*.12*ny+albedo*evalDynDiffuse(world,N)*1.15;
+    for(int i=0;i<8;i++){
+     float cr=craters[i].z;
+     if(cr<=.5)continue;
+     vec2 cd=q-craters[i].xy;
+     float r2=dot(cd,cd);
+     if(r2>cr*cr*2.56)continue;
+     float distC=sqrt(r2)/cr;
+     float cAge=max(0.,craters[i].w);
+     float jitter=(textureLod(earth,q*.035,0.).g-.5)*.28;
+     float nd=distC+jitter;
+     float fadeIn=clamp(cAge*3.5,0.,1.);
+     float fadeOut=clamp((36.-cAge)/6.,0.,1.);
+     float scorch=(1.-smoothstep(.25,1.22,nd))*fadeIn*fadeOut;
+     float innerCore=1.-smoothstep(0.,.52,nd);
+     lit=mix(lit,vec3(.018,.014,.011)*(.45+.55*light),scorch*.88);
+     float heat=exp(-cAge*.38)*fadeIn;
+     float ring=exp(-pow((nd-.62)/.16,2.));
+     float coalMask=smoothstep(.45,.75,textureLod(earth,q*.09,0.).r);
+     lit+=vec3(2.4,.52,.06)*(ring*.65+innerCore*coalMask*.85)*heat;
+    }
     c=applyAtmo(lit,ray,d,world.y);
    }
   }else{
@@ -893,7 +914,9 @@ export function accelerate(main,engine,groups){
  const L=Object.fromEntries(['precip','variant','kind','eye','origin','axes','model','proj','weather','strength','centre','sunFrame','useGpuShadow','linearOut','region'].map(k=>[k,loc(k)]))
  L.dynPos=loc('dynPos[0]')||loc('dynPos')
  L.dynCol=loc('dynCol[0]')||loc('dynCol')
+ L.craters=loc('craters[0]')||loc('craters')
  const zeroDyn=new Float32Array(16)
+ const zeroCraters=new Float32Array(32)
  const sL={origin:g.getUniformLocation(shadowProg,'origin'),shadowOrigin:g.getUniformLocation(shadowProg,'shadowOrigin'),model:g.getUniformLocation(shadowProg,'model'),sunFrame:g.getUniformLocation(shadowProg,'sunFrame')}
  const dL={srcTex:g.getUniformLocation(downProg,'srcTex'),texel:g.getUniformLocation(downProg,'texel'),firstPass:g.getUniformLocation(downProg,'firstPass')}
  const uL={srcTex:g.getUniformLocation(upProg,'srcTex'),texel:g.getUniformLocation(upProg,'texel')}
@@ -1095,13 +1118,19 @@ export function accelerate(main,engine,groups){
 
  return {
   setCity(vertsFloat32){
-   if(vertsFloat32&&vertsFloat32.length){
+   const arr=vertsFloat32?.verts||vertsFloat32
+   if(arr&&arr.length){
     g.bindBuffer(g.ARRAY_BUFFER,cityVBO)
-    g.bufferData(g.ARRAY_BUFFER,vertsFloat32,g.STATIC_DRAW)
-    cityVerts=vertsFloat32.length/12
+    g.bufferData(g.ARRAY_BUFFER,arr,g.DYNAMIC_DRAW)
+    cityVerts=arr.length/12
    }else{
     cityVerts=0
    }
+  },
+  updateCitySlice(floatOffset,subFloat32){
+   if(!subFloat32||!subFloat32.length||cityVerts<=0||g.isContextLost())return
+   g.bindBuffer(g.ARRAY_BUFFER,cityVBO)
+   g.bufferSubData(g.ARRAY_BUFFER,floatOffset*4,subFloat32)
   },
   setTerrain(regionId,alpsBytes,demUint16,reliefBytes){
    curRegion=regionId;gx=-1;gz=-1
@@ -1139,7 +1168,7 @@ export function accelerate(main,engine,groups){
    g.uniformMatrix3fv(sL.model,false,mat)
    g.drawArrays(g.TRIANGLES,a/26*3,(b-a)/26*3)
   },
-  begin(w,h,focus,eye,ca,tm,wet,sunset,mist,sunlight,strength,centre,trees,variant,rain,snow,flash,lights){
+  begin(w,h,focus,eye,ca,tm,wet,sunset,mist,sunlight,strength,centre,trees,variant,rain,snow,flash,lights,cratersArr){
    if(g.isContextLost())return false
    g.disable(g.POLYGON_OFFSET_FILL)
    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
@@ -1166,6 +1195,7 @@ export function accelerate(main,engine,groups){
    g.uniform2f(L.proj,2*focus/w,2*focus/h);g.uniform4f(L.weather,tm,wet,sunset,mist)
    g.uniform4fv(L.dynPos,lights?.pos||zeroDyn)
    g.uniform4fv(L.dynCol,lights?.col||zeroDyn)
+   g.uniform4fv(L.craters,cratersArr||zeroCraters)
    g.depthMask(true);g.disable(g.BLEND);g.disable(g.DEPTH_TEST)
    g.clear(g.DEPTH_BUFFER_BIT)
    g.bindVertexArray(emptyVA)

@@ -59,7 +59,20 @@ function atlas(){
  return tiles
 }
 export function ordnanceFX(sheet){
- let mask,tiles,lens,ctx,project,W,H,unit,detail,reduced,wind,graphics,basis,focal
+ let mask,playerMask,tiles,lens,ctx,project,W,H,unit,detail,reduced,wind,graphics,basis,focal
+ function withPlaneClip(z,fn){
+  if(!playerMask||z<=playerMask.z+9)return fn()
+  const pts=playerMask.pts
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(0,0,W,H)
+  ctx.moveTo(pts[0][0],pts[0][1])
+  for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1])
+  ctx.closePath()
+  ctx.clip('evenodd')
+  fn()
+  ctx.restore()
+ }
  function dot(x,y,r,core,edge,a=1){
   if(r<.28||a<.01)return
   const g=ctx.createRadialGradient(x,y,0,x,y,r)
@@ -587,9 +600,10 @@ export function ordnanceFX(sheet){
  function burst(f){
   const [x,y,z]=project(f.pos)
   if(z<=.9)return
-  const air=f.style==='air',fuel=f.style==='fuel',water=f.style==='water',hit=f.kind==='hit'
-  const r=(hit?.26:fuel?1.46:water?1.12:air?.94:1.05)*min(H*.165,unit*29+focal*62/z)
+  const air=f.style==='air',fuel=f.style==='fuel',water=f.style==='water',bldg=f.style==='bldg',hit=f.kind==='hit'
+  const r=(f.scale||1)*(hit?.26:fuel?1.46:water?1.18:air?.94:bldg?1.08:1.05)*min(H*.165,unit*29+focal*62/z)
   if(x< -r*5||x>W+r*5||y< -r*4||y>H+r*10)return
+  withPlaneClip(z,()=>{
   const t=f.age,seed=f.id*709+37,u=t/f.life
   const [topX,topY]=project([f.pos[0],f.pos[1]+min(z*.2,44),f.pos[2]])
   const roll=atan2(topX-x,y-topY)
@@ -597,52 +611,55 @@ export function ordnanceFX(sheet){
   const a=air?1:water?elev:clampAspect(elev)
   if(!hit){
    const phase=t/(water?1.9:.72)
-   const domeU=(air||fuel||water)?t/.38:-1
+   const domeU=(air||fuel||water||bldg)?t/.38:-1
    wave(x,y,r*(.20+3.28*(1-exp(-phase*2.6))),a,roll,phase,water,domeU)
-   if(water&&t>.22)wave(x,y,r*(.14+1.22*(t-.22)),a,roll,(t-.22)/3.9,true,-1)
+   if(water&&t>.25)wave(x,y,r*(.16+1.42*(t-.25)),a,roll,(t-.25)/3.9,true,-1)
   }
   ctx.save();ctx.translate(x,y);ctx.rotate(roll)
   if(hit){
    const k=f.mode==='gun'?.62:1.05
-   sprite(water?'mist':'coal',seed,t*r*wind*.1,-t*r*1.5,r*(1.08+u)*k,(1-u)*.9,t)
+   sprite(water?'mist':bldg?'dust':'coal',seed,t*r*wind*.1,-t*r*1.5,r*(1.08+u)*k,(1-u)*.9,t)
    dot(0,0,r*1.42*k,'#fffff4',water?'#a9daff':'#ff7d1c',1-u)
    for(let i=0;i<(detail?9:7);i++){
     const ang=rnd(seed+i)*TAU,dx=r*cos(ang)*u*2*k,dy=r*(air?sin(ang):-abs(sin(ang)))*u*2.2*k
-    line(dx*.62,dy*.62,dx,dy,.95*unit,water?'#f0fcff':'#ffd87a',1-u)
+    line(dx*.62,dy*.62,dx,dy,.95*unit,water?'#f0fcff':bldg?'#d6d2cc':'#ffd87a',1-u)
    }
    ctx.restore();return
   }
-  // Scorched ground soot crater with glowing ember rim (ground blasts)
+  // Scorched ground soot crater: rendered in true 3D depth-tested terrain shader when WebGL 2 is active!
   if(!air){
    ctx.save();ctx.scale(1,elev)
    if(!water){
-    const crOp=sat(t*3)*sat((1-u)*2.4)*.82
-    const cg=ctx.createRadialGradient(0,0,r*.2,0,0,r*1.65)
-    cg.addColorStop(0,'rgba(18,12,8,'+crOp.toFixed(3)+')')
-    cg.addColorStop(.52,'rgba(36,22,12,'+(crOp*.85).toFixed(3)+')')
-    cg.addColorStop(.72,'rgba(215,95,20,'+(crOp*exp(-t*.75)*.55).toFixed(3)+')')
-    cg.addColorStop(1,'rgba(28,18,10,0)')
-    ctx.globalAlpha=1;ctx.fillStyle=cg;ctx.beginPath();ctx.arc(0,0,r*1.65,0,TAU);ctx.fill()
+    if(!graphics){
+     const crOp=sat(t*3)*sat((1-u)*2.4)*.82
+     const cg=ctx.createRadialGradient(0,0,r*.2,0,0,r*1.65)
+     cg.addColorStop(0,'rgba(18,12,8,'+crOp.toFixed(3)+')')
+     cg.addColorStop(.52,'rgba(36,22,12,'+(crOp*.85).toFixed(3)+')')
+     cg.addColorStop(.72,'rgba(215,95,20,'+(crOp*exp(-t*.75)*.55).toFixed(3)+')')
+     cg.addColorStop(1,'rgba(28,18,10,0)')
+     ctx.globalAlpha=1;ctx.fillStyle=cg;ctx.beginPath();ctx.arc(0,0,r*1.65,0,TAU);ctx.fill()
+    }
    }else{
-    dot(0,0,r*2.6,'#b8e8ff','#d4efff2c',sat(t*2)*sat((1-u)*3)*.84)
+    dot(0,0,r*2.85,'#d4f4ff','#88d4ff48',sat(t*2)*sat((1-u)*3)*.92)
    }
    if(!reduced&&t<.68){
     ctx.globalCompositeOperation='lighter'
-    dot(0,0,4.8*r,'#ffd27c','#ff7e1a58',.94*exp(-t*5))
+    dot(0,0,4.8*r,water?'#d4f8ff':'#ffd27c',water?'#5ec8ff42':'#ff7e1a58',.94*exp(-t*5))
    }
    ctx.restore()
   }
-  // Outward ground dust surge / naval spray curtain
-  if(!air&&t<4.9){
-   const spread=1-exp(-t*1.28)
+  // Outward ground dust surge / building concrete demolition cloud / naval spray curtain
+  if(!air&&t<(bldg?6.2:4.9)){
+   const spanDur=bldg?6.2:4.9
+   const spread=1-exp(-t*(bldg?1.08:1.28))
    for(let j=0;j<(detail?28:16);j++){
-    const h=seed+j,ang=j*2.399,d=r*(.48+spread*(2.05+rnd(h)*1.65))
-    const ht=r*(.38+1.24*spread)*(.54+rnd(h+9)*.72)
+    const h=seed+j,ang=j*2.399,d=r*(.48+spread*((bldg?2.75:2.05)+rnd(h)*1.65))
+    const ht=r*(.38+(bldg?1.52:1.24)*spread)*(.54+rnd(h+9)*.72)
     const dx=d*cos(ang)+wind*t*r*.14,dy=sin(ang)*d*elev*.66-ht*.19
-    sprite(water?'mist':'dust',h,dx,dy,ht,sat(t*9)*(1-t/4.9)*.92,.22*sin(ang+t),.52)
+    sprite(water?'mist':bldg?(j%2?'white':'dust'):'dust',h,dx,dy,ht,sat(t*9)*(1-t/spanDur)*(bldg?.74:.92),.22*sin(ang+t),.52)
    }
   }
-  // Dirt erupts in tapered jets
+  // Dirt erupts in tapered jets (ground & building blasts only — never water or mid-air)
   if(!air&&!water&&t<2.05){
    for(let i=0;i<(detail?13:7);i++){
     const n=seed+i*67,h=t-.08*rnd(n)
@@ -656,28 +673,51 @@ export function ordnanceFX(sheet){
     }
    }
   }
-  // Billowing soot smoke column
-  const duration=fuel?10.8:water?2.8:air?1.2:3.6
-  const floatX=r*wind*.26,fade=sat((1-u)*2)
-  for(let i=0;i<(detail?26:14);i++){
-   const j=seed+i*71,age=t-(i/26)*min(t,duration)
-   const progress=age/(fuel?8.6:4.9),w=1-exp(-age*1.46)
-   const rise=r*(.46+progress*(fuel?6.4:3.5))*(.79+.56*rnd(j))
-   const dx=floatX*age+r*(rnd(j+1)-.5)*(.8+w)+.18*r*sin(i+age)
-   const rr=r*(.53+w*(.6+.78*rnd(j+3)))*(fuel?1.18:1)
-   const alpha=sat((age-.15)*2.2)*fade*(water?.28:air?.50:.72)
-   sprite('coal',j,dx,-rise,rr,alpha,sin(i)*.38+age*(i%2?.16:-.17))
+  // Smoke / steam plume: white sea-mist for water, compact radial flak puff for air, billowing soot column for ground/building
+  if(water){
+   const wDur=3.6,wFade=sat((1-u)*2)
+   for(let i=0;i<(detail?20:10);i++){
+    const j=seed+i*71,age=t-(i/20)*min(t,wDur)
+    const progress=age/3.8,w=1-exp(-age*1.8)
+    const rise=r*(.35+progress*4.8)*(.82+.48*rnd(j))
+    const dx=r*wind*.16*age+r*(rnd(j+1)-.5)*(.55+w*.8)+.14*r*sin(i+age)
+    const rr=r*(.48+w*(.55+.65*rnd(j+3)))
+    const alpha=sat((age-.08)*3.0)*wFade*.56
+    sprite(i%2?'white':'mist',j,dx,-rise,rr,alpha,sin(i)*.3+age*.12)
+   }
+  }else if(air){
+   const aFade=sat((1-u)*2.2)
+   for(let i=0;i<(detail?16:9);i++){
+    const j=seed+i*71,ang=rnd(j)*TAU
+    const spread=1-exp(-t*2.1)
+    const dist=r*(.15+spread*(1.05+rnd(j+1)*.9))
+    const rr=r*(.45+spread*(.55+.45*rnd(j+3)))
+    const alpha=sat((t-.06)*3.2)*aFade*.58
+    sprite('coal',j,cos(ang)*dist+r*wind*.12*t,sin(ang)*dist,rr,alpha,ang+t*.18)
+   }
+  }else{
+   const duration=fuel?10.8:bldg?5.2:3.6
+   const floatX=r*wind*.26,fade=sat((1-u)*2)
+   for(let i=0;i<(detail?26:14);i++){
+    const j=seed+i*71,age=t-(i/26)*min(t,duration)
+    const progress=age/(fuel?8.6:4.9),w=1-exp(-age*1.46)
+    const rise=r*(.46+progress*(fuel?6.4:3.5))*(.79+.56*rnd(j))
+    const dx=floatX*age+r*(rnd(j+1)-.5)*(.8+w)+.18*r*sin(i+age)
+    const rr=r*(.53+w*(.6+.78*rnd(j+3)))*(fuel?1.18:1)
+    const alpha=sat((age-.15)*2.2)*fade*.72
+    sprite('coal',j,dx,-rise,rr,alpha,sin(i)*.38+age*(i%2?.16:-.17))
+   }
   }
   if(water){
    // Towering naval hydro-plume geyser column & folding white spray crown
-   for(let j=0;j<18;j++){
+   for(let j=0;j<22;j++){
     const k=seed+j*13,h=t-rnd(k)*.1
-    if(h<0||h>2.85)continue
-    const dx=(rnd(k+1)-.5)*r*3.25*h
-    const dy=r*(2.2*h*h-(2.75+rnd(k+2)*3.55)*h)
+    if(h<0||h>3.2)continue
+    const dx=(rnd(k+1)-.5)*r*2.45*h
+    const dy=r*(1.85*h*h-(4.2+rnd(k+2)*4.6)*h)
     if(dy>=0)continue
-    line(dx*.22,dy*.2,dx,dy,r*.068,'#e2f7ff',.48*(1-h/2.85))
-    for(let i=1;i<=4;i++)sprite('mist',j+i,dx*i/4,dy*i/4,r*(.62-i*.08),.84*(1-h/2.85),dx*.02)
+    line(dx*.22,dy*.2,dx,dy,r*.075,'#e2f7ff',.56*(1-h/3.2))
+    for(let i=1;i<=4;i++)sprite(i%2?'mist':'white',j+i,dx*i/4,dy*i/4,r*(.68-i*.09),.88*(1-h/3.2),dx*.02)
    }
   }
   if(fuel&&t<9.2){
@@ -688,7 +728,7 @@ export function ordnanceFX(sheet){
    }
    dot(0,-r*.45,r*2.15,'#ffd44a','#ff4e0494',.80*sat(9.2-t))
   }
-  ball(0,-r*(water?.15:air?.08:.42),r*(water?.64:air?.98:fuel?1.04:.82),t,seed,air?1.12:water?.66:1.12)
+  ball(0,-r*(water?.15:air?.08:.42),r*(water?.42:air?.98:fuel?1.04:bldg?.90:.82),t,seed,air?1.12:water?.46:1.12)
   if(!air&&t<3.3){
    for(let j=0;j<15;j++){
     const n=seed+j*31,dx=(rnd(n)-.5)*r*2.65,span=1-exp(-t*2.4)
@@ -712,8 +752,8 @@ export function ordnanceFX(sheet){
     }
    }
   }
-  if(fuel||f.style==='battery'||f.style==='camp'){
-   const times=fuel?[.36,1.04,1.72,3.25]:f.style==='battery'?[.27,.63,1.12]:[.41,.88]
+  if(fuel||f.style==='battery'||f.style==='camp'||bldg){
+   const times=fuel?[.36,1.04,1.72,3.25]:bldg?[.28,.82]:f.style==='battery'?[.27,.63,1.12]:[.41,.88]
    times.forEach((start,i)=>{
     if(t<start)return
     ball(r*(i%2?1:-1)*(.48+.33*rnd(i+seed)),-r*(fuel?.62+i*.35:.13),r*(fuel?1.0:.6),t-start,seed+i*5+1,fuel?1.28:.86)
@@ -731,10 +771,76 @@ export function ordnanceFX(sheet){
   }
   ctx.restore()
   if(air)airBreakup(f)
+  })
+ }
+ // Trailing black smoke & flames on damaged or spiraling doomed enemy aircraft
+ function enemySmoke(e,t){
+  const tr=e.trail
+  if(!tr||!tr.length)return
+  const life=e.crashing?3.4:2.2
+  const heavy=!!e.crashing||e.hp<e.max*.42
+  for(let i=0;i<tr.length;i++){
+   const pt=tr[i],age=t-pt.t
+   if(age<0||age>life)continue
+   const u=age/life
+   const [x,y,z]=project([pt.p[0]+wind*age*2.6,pt.p[1]+age*3.8,pt.p[2]-wind*age*.8])
+   if(z<1||x<-120||x>W+120||y<-120||y>H+120)continue
+   const r=min(H*.085,unit*4.5+focal*(heavy?(3.8+age*9.2):(2.4+age*5.4))/z)
+   withPlaneClip(z,()=>{
+    sprite('coal',e.id*97+i,x,y,r,(1-u)*(heavy?.82:.54),age*.7+i)
+    if(heavy&&age<.48){
+     const h=1-age/.48
+     sprite('fire',e.id*53+i,x,y,r*(.62+.28*h),h*.92,age*3+i)
+    }
+   })
+  }
+  if(e.crashing){
+   const [cx,cy,cz]=project(e.pos)
+   if(cz>1&&cx>-80&&cx<W+80&&cy>-80&&cy<H+80){
+    const r=min(H*.075,unit*8+focal*11/cz)
+    withPlaneClip(cz,()=>{
+     dot(cx,cy,r*2.4,'#fff4b0','#ff6810c4',.9)
+     sprite('fire',e.id*31+floor(t*30),cx,cy,r*1.15,.95,t*4)
+    })
+   }
+  }
+ }
+ // Persistent 3D structural fire, billowing black smoke column & collapse demolition dust cloud
+ function buildingFire(bf,tm){
+  const [x,y,z]=project(bf.pos)
+  if(z<=2||x<-320||x>W+320||y<-320||y>H+320)return
+  const r=min(H*.11,unit*10+focal*bf.radius/z)
+  const fade=sat((bf.life-bf.age)/6)*sat(bf.age*1.4)
+  if(fade<=.01)return
+  withPlaneClip(z,()=>{
+   const seed=bf.b.id*197+13
+   const nSmoke=detail?12:6
+   for(let i=0;i<nSmoke;i++){
+    const h=((tm*.26+i/nSmoke)%1)
+    const sx=x+r*(wind*h*2.1+sin(tm*1.4+i*1.9)*.35)
+    const sy=y-r*(.4+h*6.4)
+    const sr=r*(.75+h*2.1)
+    sprite('coal',seed+i,sx,sy,sr,fade*(1-h*.72)*.66,h*1.4+i)
+   }
+   const flick=.86+.14*sin(tm*19+seed)
+   dot(x,y-r*.25,r*2.5,'#ffd85c','#ff580894',fade*flick*.72*min(1.3,bf.intensity))
+   for(let j=0;j<5;j++){
+    const h=(tm*1.7+j*.29)%1
+    sprite('fire',seed+j,x+r*(sin(j*5+tm)*.45+wind*h*.15),y-r*h*1.55,r*(.95-.38*h),fade*sat((1-h)*1.8)*min(1.2,bf.intensity),j+h,1.2+h*.4)
+   }
+   if(bf.collapseDust>.02){
+    const dOp=bf.collapseDust*.68
+    for(let k=0;k<(detail?10:5);k++){
+     const ang=k*2.399+seed*.1,sp=1-bf.collapseDust*.65
+     const dx=cos(ang)*r*(1.2+sp*3.4),dy=-abs(sin(ang))*r*.95
+     sprite(k%2?'white':'dust',seed+40+k,x+dx,y+dy,r*(1.4+sp*1.8),dOp,ang,.68)
+    }
+   }
+  })
  }
  function clampAspect(x){return min(.84,.32+x*.68)}
- return (p,s,proj,w,h,k,gl,axes,focus,occlusion)=>{
-  mask=occlusion
+ return (p,s,proj,w,h,k,gl,axes,focus,occlusion,pMask=null,cityFires=null)=>{
+  mask=occlusion;playerMask=pMask
   const b=s.battle
   tiles??=atlas()
   ctx=p;project=proj;W=w;H=h;unit=min(1.8,max(.67,h/810))
@@ -742,15 +848,22 @@ export function ordnanceFX(sheet){
   reduced=!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   wind=.58+(s.groundWind||0)*.059+.19*sin(s.elapsed*.56)
   ctx.save();ctx.lineCap='round'
-  for(const v of b.plumes)plume(v,s.elapsed)
-  for(const f of b.effects){
-   if(f.kind==='muzzle')muzzle(f,s)
-   else if(f.kind==='flare')flare(f)
-   else {burst(f);undergrowth(f,s)}
+  if(cityFires?.length){
+   const tm=s.elapsed+(s.coldTime||0)
+   for(const bf of cityFires)buildingFire(bf,tm)
   }
-  for(const q of b.shots){
-   if(q.mode==='gun'||q.mode==='shell')gun(q,s)
-   else exhaust(q)
+  if(b){
+   for(const v of b.plumes)plume(v,s.elapsed)
+   for(const e of b.enemies)if(e.air&&((e.hp>0&&e.hp<e.max*.72)||e.crashing))enemySmoke(e,s.elapsed)
+   for(const f of b.effects){
+    if(f.kind==='muzzle')muzzle(f,s)
+    else if(f.kind==='flare')flare(f)
+    else {burst(f);undergrowth(f,s)}
+   }
+   for(const q of b.shots){
+    if(q.mode==='gun'||q.mode==='shell')gun(q,s)
+    else exhaust(q)
+   }
   }
   ctx.restore()
  }

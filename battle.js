@@ -166,25 +166,44 @@ function launchFree(s,w){
   age:0,life:gun?.58:heavy?.92:.58,mode:w.mode,hostile:false})
  b.shots.push({id,plume,mount,source,pos:source.slice(),end:dest,target:null,hostile:false,miss:false,free:true,age:0,duration,mode:w.mode,power:w.power,trail:[]})
 }
-function impactEnemy(s,b,v,q,t,l,sound){
+function impactEnemy(s,b,v,q,t,l,sound,cityOps){
  v.hp=max(0,v.hp-q.power*(q.mode==='gun'&&v.air&&s.craft===3?.32:1))
  const style=v.air?'air':['flak','battery','fuel','camp','water'][v.kind]
  const vel=v.air?[sin(v.heading)*145,0,-cos(v.heading)*145]:[0,0,0]
- b.effects.push({id:q.id,pos:v.pos.slice(),vel,age:0,style,heading:v.heading,mode:q.mode,
-  life:v.hp?.46:({air:6.4,flak:8,battery:9,fuel:14,camp:9,water:7})[style],kind:v.hp?'hit':'boom'})
- if(!v.hp){
-  b.kills++;b.score+=Math.round((v.air?250:160)*(1+l*.5));sound('boom');say(b,'摧毁  '+v.name)
-  waves(b)
-  if(v===b.target){
-   b.impact={pos:v.pos.slice(),until:s.elapsed+.6}
-   const next=b.enemies.filter(live)
-   if(next.length)select(s,next.sort((a,c)=>distance(a.pos,s.pos)-distance(c.pos,s.pos))[0])
-   else select(s,null)
+ if(v.hp){
+  b.effects.push({id:q.id,pos:v.pos.slice(),vel,age:0,style,heading:v.heading,mode:q.mode,life:.46,kind:'hit'})
+  return
+ }
+ b.kills++;b.score+=Math.round((v.air?250:160)*(1+l*.5))
+ waves(b)
+ let spiral=false
+ if(v.air){
+  if(v.id%3===0){
+   b.effects.push({id:q.id,pos:v.pos.slice(),vel,age:0,style:'air',heading:v.heading,mode:q.mode,life:6.4,kind:'boom'})
+   sound('boom');say(b,'空中击爆  '+v.name)
+  }else{
+   spiral=true
+   b.effects.push({id:q.id,pos:v.pos.slice(),vel,age:0,style:'air',scale:.55,heading:v.heading,mode:q.mode,life:2.2,kind:'boom'})
+   sound('hit');say(b,'击落坠毁  '+v.name)
+   v.crashing=true;v.crashAge=0;v.crashSpd=128;v.vy=-12
+   v.spin=(v.id%2?1:-1)*4.8;v.trail=v.trail||[];v.lastTrail=-1
   }
-  if(b.kills===b.enemies.length&&!s.fail){
-   b.outro=t+2.45;b.impact={pos:v.pos.slice(),until:b.outro}
-   b.guard=3;b.finishTime=t
-  }
+ }else{
+  b.effects.push({id:q.id,pos:v.pos.slice(),vel,age:0,style,heading:v.heading,mode:q.mode,
+   life:({flak:8,battery:9,fuel:14,camp:9,water:7})[style],kind:'boom'})
+  sound(style==='water'?'splash':'boom');say(b,'摧毁  '+v.name)
+  if(v.kind!==4)cityOps?.damageRadius?.(v.pos,95,110)
+ }
+ if(v===b.target){
+  b.impact={pos:spiral?v.pos:v.pos.slice(),until:s.elapsed+(spiral?2.4:.6)}
+  const next=b.enemies.filter(live)
+  if(next.length)select(s,next.sort((a,c)=>distance(a.pos,s.pos)-distance(c.pos,s.pos))[0])
+  else select(s,null)
+ }
+ if(b.kills===b.enemies.length&&!s.fail){
+  b.outro=t+(spiral?4.8:2.45)
+  b.impact={pos:spiral?v.pos:v.pos.slice(),until:b.outro}
+  b.guard=spiral?5.2:3;b.finishTime=t
  }
 }
 function launch(s,e,w,hostile,miss=false){
@@ -212,7 +231,7 @@ function launch(s,e,w,hostile,miss=false){
   age:0,life:hostile?.16:gun?.58:w.mode==='shell'?.92:.58,mode:w.mode,hostile})
  b.shots.push({id,plume,mount,source,pos:source.slice(),end:dest.slice(),target:e,hostile,miss,age:0,duration,mode:w.mode,power:w.power,trail:[]})
 }
-export function advance(s,dt,held,height,sound){
+export function advance(s,dt,held,height,sound,cityOps=null){
  const b=s.battle,t=s.elapsed,l=b.level
  if(s.fail||s.done)return
  for(let k of ['timer','guard','flare','damage','queue'])b[k]=max(0,b[k]-dt)
@@ -252,6 +271,45 @@ export function advance(s,dt,held,height,sound){
  }
  b.effects=b.effects.filter(f=>f.age<f.life)
  b.plumes=b.plumes.filter(x=>t-x.last<(x.small?2.2:4.45))
+ // Update spiraling downed aircraft even during outro so the final kill plunges & detonates visibly!
+ for(const e of b.enemies){
+  if(!e.crashing)continue
+  e.crashAge+=dt
+  e.vy=max(-175,e.vy-34*dt)
+  e.crashSpd=max(55,e.crashSpd*Math.exp(-dt*.12))
+  e.heading+=(e.spin>0?1:-1)*.85*dt
+  e.bank+=e.spin*dt
+  e.pitch=atan2(e.vy,e.crashSpd)
+  e.pos[0]+=sin(e.heading)*e.crashSpd*dt
+  e.pos[2]-=cos(e.heading)*e.crashSpd*dt
+  e.pos[1]+=e.vy*dt
+  if(t-e.lastTrail>.03){
+   e.trail.push({p:e.pos.slice(),t})
+   if(e.trail.length>52)e.trail.shift()
+   e.lastTrail=t
+  }
+  const gh=height(e.pos[0],e.pos[2])
+  const hitBldg=cityOps?.collide?.(e.pos,7.5)
+  if(hitBldg||e.pos[1]<=gh+3||e.crashAge>16){
+   e.crashing=false
+   if(hitBldg){
+    const res=cityOps.damage(hitBldg,e.pos,195)
+    b.effects.push({id:b.serial++,pos:e.pos.slice(),vel:[0,0,0],age:0,style:'bldg',heading:0,mode:'bomb',life:10.5,kind:'boom'})
+    if(res==='collapse')b.effects.push({id:b.serial++,pos:[hitBldg.x,hitBldg.baseY+10,hitBldg.z],vel:[0,0,0],age:0,style:'bldg',scale:1.15,heading:0,mode:'bomb',life:10.5,kind:'boom'})
+    sound('boom')
+   }else{
+    const isWater=gh<=3.2
+    e.pos[1]=max(e.pos[1],gh+1.5)
+    b.effects.push({id:b.serial++,pos:e.pos.slice(),vel:[0,0,0],age:0,style:isWater?'water':'fuel',heading:0,mode:'bomb',life:isWater?7.5:13.0,kind:'boom'})
+    sound(isWater?'splash':'boom')
+    if(!isWater)cityOps?.damageRadius?.(e.pos,75,110)
+   }
+   if(b.outro){
+    b.outro=min(b.outro,t+2.4)
+    b.impact={pos:e.pos.slice(),until:b.outro}
+   }
+  }
+ }
  if(b.outro){
   if(t>=b.outro){s.done=true;sound('finish')}
   return
@@ -274,6 +332,10 @@ export function advance(s,dt,held,height,sound){
    let h=max(height(e.pos[0],e.pos[2])+185,e.home[1]+sin(.44*t+i)*165)
    const vy=clamp((h-e.pos[1])*.62,-55,85)
    e.pos[1]=max(e.pos[1]+vy*dt,h-410,height(e.pos[0],e.pos[2])+60);e.pitch=atan2(vy,speed)
+   if(e.hp<e.max*.72){
+    e.trail=e.trail||[];e.lastTrail=e.lastTrail??-1
+    if(t-e.lastTrail>.04){e.trail.push({p:e.pos.slice(),t});if(e.trail.length>30)e.trail.shift();e.lastTrail=t}
+   }
   }else if(e.kind===4){
    e.pos[0]=e.home[0]+cos(.097*t)*105;e.pos[2]=e.home[2]+sin(.097*t)*105;e.heading=PI+.097*t;e.bank=.04*sin(t*1.21)
   }else e.heading=e.kind<2?bearing(e.pos,s.pos):.45
@@ -320,6 +382,7 @@ export function advance(s,dt,held,height,sound){
  b.shots=b.shots.filter(q=>{
   if(s.fail||s.done||b.outro)return false
   q.age+=dt
+  const prevPos=q.pos.slice()
   const u=min(1,q.age/q.duration)
   if(q.hostile&&(b.guard>0||(!s.auto&&u>.42&&(Math.abs(s.g)>2.2||Math.abs(s.bank)>.85))))q.miss=true
   const dst=q.free||q.miss?q.end:(q.hostile?s:q.target).pos
@@ -345,11 +408,40 @@ export function advance(s,dt,held,height,sound){
     trail.push({p:q.pos.slice(),t});q.plume.last=t
    }
   }
+  if(!q.hostile&&cityOps?.active&&(q.free||!q.target||distance(q.pos,q.target.pos)>75)){
+   const bHit=cityOps.hitSegment(prevPos,q.pos)
+   if(bHit){
+    const dmg=q.power*(q.mode==='gun'?1.45:q.mode==='rocket'?1.5:1.25)
+    const res=cityOps.damage(bHit.b,bHit.pos,dmg)
+    if(res==='collapse'){
+     b.effects.push({id:q.id,pos:bHit.pos.slice(),vel:[0,0,0],age:0,style:'bldg',heading:0,mode:q.mode,life:8.5,kind:'boom'})
+     b.effects.push({id:b.serial++,pos:[bHit.b.x,bHit.b.baseY+10,bHit.b.z],vel:[0,0,0],age:0,style:'bldg',scale:1.15,heading:0,mode:'bomb',life:10.5,kind:'boom'})
+     sound('boom');say(b,'建筑垮塌',1.4)
+    }else if(res==='fire'||q.mode!=='gun'){
+     const isGun=q.mode==='gun'
+     b.effects.push({id:q.id,pos:bHit.pos.slice(),vel:[0,0,0],age:0,style:'bldg',scale:isGun?.55:.68,heading:0,mode:q.mode,life:isGun?.75:4.8,kind:isGun?'hit':'boom'})
+     sound(isGun?'hit':'boom')
+     if(res==='fire'&&b.timer<=0)say(b,'建筑起火',1.0)
+    }else{
+     b.effects.push({id:q.id,pos:bHit.pos.slice(),vel:[0,0,0],age:0,style:'bldg',heading:0,mode:q.mode,life:.52,kind:'hit'})
+     sound('hit')
+    }
+    return false
+   }
+  }
   if(q.free){
    const hit=b.enemies.find(v=>live(v)&&distance(q.pos,v.pos)<(v.air?145:195))
-   if(hit){impactEnemy(s,b,hit,q,t,l,sound);return false}
+   if(hit){impactEnemy(s,b,hit,q,t,l,sound,cityOps);return false}
    if(q.pos[1]<=height(q.pos[0],q.pos[2])+2){
-    b.effects.push({id:q.id,pos:q.pos.slice(),vel:[0,0,0],age:0,style:height(q.pos[0],q.pos[2])<=3.2?'water':'flak',heading:0,mode:q.mode,life:.65,kind:'hit'})
+    const isWater=height(q.pos[0],q.pos[2])<=3.2
+    if(q.mode==='gun'){
+     b.effects.push({id:q.id,pos:q.pos.slice(),vel:[0,0,0],age:0,style:isWater?'water':'flak',heading:0,mode:q.mode,life:.65,kind:'hit'})
+    }else{
+     const style=isWater?'water':(q.mode==='bomb'||q.mode==='shell'?'fuel':'flak')
+     b.effects.push({id:q.id,pos:q.pos.slice(),vel:[0,0,0],age:0,style,scale:q.mode==='rocket'?.62:.85,heading:0,mode:q.mode,life:isWater?6.5:8.5,kind:'boom'})
+     sound(isWater?'splash':'boom')
+     if(!isWater)cityOps?.damageRadius?.(q.pos,q.mode==='bomb'||q.mode==='shell'?95:55,q.power*.9)
+    }
     return false
    }
    return u<1
@@ -360,7 +452,7 @@ export function advance(s,dt,held,height,sound){
    b.hp=max(0,b.hp-q.power);b.damage=.48;b.lastHit=t;sound('hit')
    if(!b.hp&&!s.done)s.fail='机体损毁'
   }else if(live(q.target)){
-   impactEnemy(s,b,q.target,q,t,l,sound)
+   impactEnemy(s,b,q.target,q,t,l,sound,cityOps)
   }
   return false
  })
