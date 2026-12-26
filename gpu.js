@@ -653,6 +653,40 @@ void main(){
     float polish=(surface.w>=.88?1.08:finish*(1.-wear*.52))*(.58+.72*gloss);
     float rainFilm=rain*clamp(.42+.45*N.y+.24*gloss,0.,1.);
     float rough=clamp(.58-.36*polish-.20*rainFilm,.11,.80);
+    // Procedural PBR architectural curtain-wall / masonry window facade shader (Shanghai 3D skyline)
+    bool glassWall=abs(surface.w-.737)<.002;
+    bool masonryWall=abs(surface.w-.437)<.002;
+    vec3 archEmit=vec3(0.);
+    if((glassWall||masonryWall)&&abs(N.y)<.45){
+     vec3 wp=eye+delta;
+     float wx=wp.x*abs(N.z)+wp.z*abs(N.x);
+     vec2 cellSz=glassWall?vec2(3.6,3.9):vec2(3.8,3.4);
+     vec2 gUV=vec2(wx,wp.y)/cellSz;
+     vec2 cell=floor(gUV),fUV=fract(gUV);
+     vec2 pad=glassWall?vec2(.08,.11):vec2(.22,.24);
+     vec2 wM=smoothstep(pad,pad+.05,fUV)*(1.-smoothstep(1.-pad-.05,1.-pad,fUV));
+     float pane=wM.x*wM.y;
+     float winFade=clamp(1.-d/6800.,0.,1.);
+     pane=mix(glassWall?.68:.35,pane,winFade);
+     float room=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5453);
+     float band=fract(cell.y*.13);
+     float mech=glassWall?smoothstep(.90,.96,band):0.;
+     pane*=1.-mech;
+     if(glassWall){
+      baseCol=mix(baseCol*.52,baseCol*(.78+.22*room),pane);
+      metal=mix(.42,.82,pane);
+      rough=mix(.54,.14,pane);
+      float litWin=smoothstep(.60,.94,room)*pane;
+      vec3 winCol=mix(vec3(1.12,.82,.46),vec3(.78,.88,1.08),step(.64,fract(room*7.13)));
+      archEmit=winCol*litWin*(.05+dusk*.78+storm*.30)*winFade;
+     }else{
+      baseCol=mix(baseCol,baseCol*vec3(.30,.36,.44),pane*.78);
+      metal=mix(.06,.68,pane);
+      rough=mix(.78,.22,pane);
+      float litWin=smoothstep(.66,.95,room)*pane;
+      archEmit=vec3(1.15,.78,.38)*litWin*(.03+dusk*.72+storm*.26)*winFade;
+     }
+    }
     float a=rough*rough,a2=a*a;
     vec3 F0=mix(vec3(.04),baseCol,metal);
     vec3 H=normalize(sun-ray);
@@ -666,7 +700,7 @@ void main(){
     // Hemisphere ambient + diffuse/specular direct sun
     float hemi=.58+.42*N.y;
     vec3 diff=kD*baseCol/PI;
-    c=(diff*nl+specBRDF*nl)*sunCol*lit*1.38+baseCol*kD*skyAmb*hemi;
+    c=(diff*nl+specBRDF*nl)*sunCol*lit*1.38+baseCol*kD*skyAmb*hemi+archEmit;
     // IBL specular reflection weighted by Fresnel & roughness
     vec3 envF=F_Schlick(nv,F0)+(1.-F0)*rainFilm*.18*pow(1.-nv,3.);
     float envMip=(1.-rough*.82)*(.42+.58*metal+rainFilm*.45);
@@ -939,6 +973,16 @@ export function accelerate(main,engine,groups){
  ;[3,2,3,4].forEach((size,i)=>{g.enableVertexAttribArray(i);g.vertexAttribPointer(i,size,g.FLOAT,false,48,[0,12,20,32][i])})
  g.bindVertexArray(null)
 
+ // Dedicated VAO/VBO for standalone 3D city & landmark geometry (does not touch WASM buf(5))
+ const cityVA=g.createVertexArray(),cityVBO=g.createBuffer()
+ g.bindVertexArray(cityVA)
+ g.bindBuffer(g.ARRAY_BUFFER,cityVBO)
+ g.bufferData(g.ARRAY_BUFFER,48,g.STATIC_DRAW)
+ ;[3,2,3,4].forEach((size,i)=>{g.enableVertexAttribArray(i);g.vertexAttribPointer(i,size,g.FLOAT,false,48,[0,12,20,32][i])})
+ g.bindVertexArray(null)
+ let cityVerts=0
+ const identityMat3=new Float32Array([1,0,0,0,1,0,0,0,1])
+
  const foliageVA=g.createVertexArray(),instances=g.createBuffer()
  g.bindVertexArray(foliageVA);g.bindBuffer(g.ARRAY_BUFFER,instances)
  g.bufferData(g.ARRAY_BUFFER,16384*32,g.STREAM_DRAW)
@@ -1050,6 +1094,15 @@ export function accelerate(main,engine,groups){
  let curW=0,curH=0,frameUsedShadow=false,curDusk=0,curRegion=0
 
  return {
+  setCity(vertsFloat32){
+   if(vertsFloat32&&vertsFloat32.length){
+    g.bindBuffer(g.ARRAY_BUFFER,cityVBO)
+    g.bufferData(g.ARRAY_BUFFER,vertsFloat32,g.STATIC_DRAW)
+    cityVerts=vertsFloat32.length/12
+   }else{
+    cityVerts=0
+   }
+  },
   setTerrain(regionId,alpsBytes,demUint16,reliefBytes){
    curRegion=regionId;gx=-1;gz=-1
    g.activeTexture(g.TEXTURE1);g.bindTexture(g.TEXTURE_2D,alpsTex)
@@ -1117,8 +1170,9 @@ export function accelerate(main,engine,groups){
    g.clear(g.DEPTH_BUFFER_BIT)
    g.bindVertexArray(emptyVA)
    g.uniform1i(L.kind,0);g.drawArrays(g.TRIANGLES,0,3)
-   g.enable(g.DEPTH_TEST);g.uniform1i(L.kind,1);patch(eye[0],eye[2])
+   g.enable(g.DEPTH_TEST);g.uniform1i(L.kind,1)
    g.bindVertexArray(vao)
+   patch(eye[0],eye[2])
    g.drawElements(g.TRIANGLE_STRIP,count,g.UNSIGNED_INT,0)
    if(trees){
     g.uniform1i(L.kind,3);g.bindVertexArray(foliageVA)
@@ -1126,7 +1180,15 @@ export function accelerate(main,engine,groups){
     g.bufferSubData(g.ARRAY_BUFFER,0,new Float32Array(buffer,engine.buf(16),trees*8))
     g.drawArraysInstanced(g.TRIANGLE_STRIP,0,4,trees)
    }
-   g.uniform1i(L.kind,2);g.bindVertexArray(vao)
+   g.uniform1i(L.kind,2)
+   if(cityVerts>0){
+    g.bindVertexArray(cityVA)
+    g.disable(g.BLEND)
+    g.uniform3f(L.origin,0,0,0)
+    g.uniformMatrix3fv(L.model,false,identityMat3)
+    g.drawArrays(g.TRIANGLES,0,cityVerts)
+   }
+   g.bindVertexArray(vao)
    g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA)
    return true
   },

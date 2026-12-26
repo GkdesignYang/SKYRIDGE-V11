@@ -5,6 +5,7 @@ import {fleet} from './fleet.js'
 import {accelerate} from './gpu.js'
 import {build} from './model.js'
 import {getRegion, setActiveRegion, getField, getStrip, getFieldAxes, runPos, localPos} from './regions.js'
+import {buildRegionCity} from './landmarks.js'
 export {runPos, localPos}
 export const D=Math.PI/180, E=27.2, field=getField(0), strip=getStrip(0), fieldAxes=getFieldAxes(0)
 export const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],mul=(a,k)=>a.map(x=>x*k),clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
@@ -53,6 +54,7 @@ export async function world(canvas,progress){
  }
  read(land,1);read(heights,2);read(sky,3,1024);read(stone,8);read(relief,10);read(waves,11);read(cliffs,12);read(foliage,13);read(soil,14);read(plants,15);e.swells()
  const regionCache=new Map([[0,{land,heights,relief}]])
+ const cityCache=new Map()
  let curRegion=0
  off.width=off.height=1024;oc.drawImage(land,0,0,1024,1024)
  const effects=ordnanceFX(await ready),mesh=new Float32Array(b,e.buf(5),1900000)
@@ -543,7 +545,11 @@ export async function world(canvas,progress){
   onProgress('切换地形与航线')
   read(pack.land,1);read(pack.heights,2);read(pack.relief,10);e.swells()
   off.width=off.height=1024;oc.drawImage(pack.land,0,0,1024,1024)
-  if(gpu)gpu.setTerrain(id,new Uint8Array(b,e.buf(1),4096*4096*4),new Uint16Array(b,e.buf(2),2048*2048),new Uint8Array(b,e.buf(10),2048*2048*4))
+  if(gpu){
+   gpu.setTerrain(id,new Uint8Array(b,e.buf(1),4096*4096*4),new Uint16Array(b,e.buf(2),2048*2048),new Uint8Array(b,e.buf(10),2048*2048*4))
+   if(!cityCache.has(id))cityCache.set(id,buildRegionCity(id,e.height))
+   gpu.setCity(cityCache.get(id))
+  }
   setActiveRegion(id);curRegion=id
  }
  return {setRegion,identify,decks,prepare,plates,sky,frame,project,copyFrame,ground:e.height,map:off,ctx,fast:()=>!!gpu}
