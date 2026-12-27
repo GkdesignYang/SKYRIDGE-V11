@@ -6,6 +6,7 @@
 //   chamfered curtain-wall towers)
 // - Real-time O(1) spatial-hash aircraft OBB collision, ray-OBB weapon impacts, and 3-stage
 //   progressive building destruction (blast scorching -> structural fire & smoke -> pancake collapse).
+import {TAIPEI_URBAN} from './taipei-urban.js'
 const {cos: C, sin: S, PI, hypot, abs, max, min, floor, atan2} = Math
 
 const MAT_GLASS = 0.737   // Procedural glass curtain-wall skyscraper shader in gpu.js
@@ -1315,15 +1316,40 @@ export function buildRegionCity(regionId, ground) {
 
     // Xinyi Planned District dense modern glass CBD around Taipei 101
     populateTaipeiZone(30600, 29600, 33100, 32300, 280, 52, 185, 28, 48, 0.84)
-    // Downtown Core: Zhongzheng, Da'an, Zhongshan, Songshan (Ren'ai, Zhongxiao, Dunhua, Nanjing E Rd!)
-    populateTaipeiZone(25400, 28100, 31200, 33600, 860, 26, 138, 26, 48, 0.46)
-    // North Downtown: Datong, Zhongshan North, Shilin, Dazhi, Neihu Tech Park (around combat theater!)
-    populateTaipeiZone(24800, 22800, 34200, 28100, 680, 24, 118, 26, 50, 0.44)
-    // Banqiao New Taipei CBD (Mega Tower 220m cluster!) + Yonghe / Zhonghe
+    // Banqiao New Taipei CBD (Mega Tower 220m cluster!)
     populateTaipeiZone(21100, 32600, 22600, 34400, 95, 58, 215, 28, 46, 0.78)
-    populateTaipeiZone(20200, 30800, 26800, 36800, 440, 24, 108, 26, 48, 0.36)
-    // Sanchong / Luzhou / Xinzhuang west of Tamsui River (right inside Taipei combat theater!)
-    populateTaipeiZone(19600, 24200, 24900, 30800, 440, 24, 105, 26, 50, 0.35)
+    // Real-world built-up fabric: one block per satellite-detected urban 100 m cell.
+    // Typical Taipei stock: 4-7 floor tiled walk-up 公寓 with rooftop tin sheds (頂樓加蓋),
+    // 12-16 floor 大樓 along avenues, occasional 20-30 floor residential towers.
+    const tileCols = [0xc9c3b8, 0xd8d2c6, 0xb9b2a6, 0xcfc6bb, 0xa9a49c, 0xbfb6aa, 0xd3cbbf, 0x9c9a94, 0xc2a898, 0xe0dcd2]
+    const shedCols = [0x5a86ad, 0x4f7a9a, 0x6c8a7a, 0x8a9096, 0x3f6e8f, 0xa07a5c]
+    for (let i = 0; i < TAIPEI_URBAN.length; i += 3) {
+      const x = TAIPEI_URBAN[i], z = TAIPEI_URBAN[i + 1], cls = TAIPEI_URBAN[i + 2]
+      const tall = cls === 2 && rand() < 0.16
+      const w = tall ? 26 + rand() * 14 : 34 + rand() * 30, d = tall ? 24 + rand() * 12 : 26 + rand() * 30
+      if (tpOccupied(x, z, max(w, d) * 0.5)) continue
+      const g = gAt(x, z), y0 = g - sink, yaw = (rand() - 0.5) * 0.12
+      const fl = tall ? 20 + floor(rand() * 12) : cls === 2 ? 7 + floor(rand() * 9) : cls === 1 ? 4 + floor(rand() * 5) : 3 + floor(rand() * 3)
+      const h = fl * 3.2
+      const col = pick(tileCols)
+      beginBldg(x, z, w * 0.5, d * 0.5, yaw, g, g + h + 4, 70 + h)
+      if (tall) {
+        chamferBox(x, y0, z, w, d, h + sink, 3, yaw, rand() < 0.5 ? col : pick(tpGlass), rand() < 0.5 ? MAT_MASONRY : MAT_GLASS, 0x5a6068, 0.96)
+        rotBox(x, y0 + sink + h, z, w * 0.45, 5, d * 0.4, yaw, 0x8a9096, MAT_METAL, 0x4c5258)
+      } else {
+        // Ground-floor arcade (騎樓) darker band + tiled apartment shaft
+        rotBox(x, y0, z, w, 3.6 + sink, d, yaw, 0x5f5a54, MAT_STONE, false)
+        rotBox(x, y0 + sink + 3.6, z, w, h - 3.6, d, yaw, col, MAT_MASONRY, 0x7d7a74)
+        if (rand() < 0.7) {
+          // Rooftop tin-sheet addition with pitched metal roof + water tanks
+          const sw = w * (0.5 + rand() * 0.35), sd = d * (0.5 + rand() * 0.35)
+          rotBox(x, y0 + sink + h, z, sw, 2.8, sd, yaw, 0xb4b6b2, MAT_METAL, false)
+          taperedBox(x, y0 + sink + h + 2.8, z, sw, sd, sw, 0.8, 1.6, yaw, pick(shedCols), MAT_METAL)
+        }
+        if (rand() < 0.5) prism(x + w * 0.3, y0 + sink + h, z - d * 0.3, 1.3, 1.3, 2.2, 6, 0xdcdcd6, MAT_METAL)
+      }
+      endBldg()
+    }
   }
 
   // ===========================================================================
