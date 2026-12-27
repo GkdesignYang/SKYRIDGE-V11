@@ -130,7 +130,7 @@ export const regions = [
     ],
     landscapes: [
       {name: '陆家嘴三件套', start: [15280, 285, 24250], heading: 84, sunAngle: -45, sky: 0},
-      {name: '外滩租界区', start: [15780, 175, 25080], heading: 342, sunAngle: -105, sky: 0},
+      {name: '外滩租界区', start: [15800, 185, 25050], heading: 352, sunAngle: -105, sky: 0},
       {name: '浦东机场通场', start: route(1720, 1410, 165), heading: 344, sunAngle: -35, sky: 0},
       {name: '吴淞口长江', start: route(740, 310, 210), heading: 112, sunAngle: 20, sky: 3},
       {name: '长兴岛海湾', start: route(1280, 450, 260), heading: 80, sunAngle: 15, sky: 0},
