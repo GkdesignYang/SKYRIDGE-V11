@@ -106,12 +106,15 @@ export function createFleet({group,tri,quad,loaf,foil,box,uv}){
   loaf(a,c,2.51,38)
  }
  // Canted fins use a separate pattern from the wing atlas.
- function fin(rows,c,tip,band,scheme){
+ function fin(rows,c,tip,band,scheme,rudRow=-1){
   function v(q,d,a){let [x,y,f,b,t]=q;return [x+t*d,y,f+(b-f)*a]}
+  let rud=null
   for(let i=1;i<rows.length;i++){
    let a=rows[i-1],b=rows[i]
+   const split=i===rudRow
    for(let s of [-1,1]){
     for(let j of [0,.72]){
+     if(split&&j)continue
      let h=j?.999:.72
      const face=!j&&i!==rows.length-1
      const decal=([x,y,z])=>{
@@ -123,12 +126,24 @@ export function createFleet({group,tri,quad,loaf,foil,box,uv}){
     }
     rod(v(a,s,.72),v(b,s,.72),.008,rim,.42,4)
    }
-   for(let u of [0,1])quad(v(a,1,u),v(b,1,u),v(b,-1,u),v(a,-1,u),c,.78)
+   for(let u of [0,1])if(!(split&&u===1))quad(v(a,1,u),v(b,1,u),v(b,-1,u),v(a,-1,u),c,.78)
+   if(split){
+    quad(v(a,1,.72),v(b,1,.72),v(b,-1,.72),v(a,-1,.72),0x48525c,.42)
+    rud=()=>{
+     for(let s of [-1,1])quad(v(a,s,.72),v(b,s,.72),v(b,s,.999),v(a,s,.999),band,.48,uv)
+     quad(v(a,1,.72),v(a,-1,.72),v(b,-1,.72),v(b,1,.72),0x48525c,.42)
+     quad(v(a,1,.999),v(b,1,.999),v(b,-1,.999),v(a,-1,.999),c,.78)
+     quad(v(a,-1,.72),v(a,1,.72),v(a,1,.999),v(a,-1,.999),0x48525c,.42)
+     quad(v(b,1,.72),v(b,-1,.72),v(b,-1,.999),v(b,1,.999),0x48525c,.42)
+    }
+   }
   }
   const a=rows.at(-1)
   quad(v(a,1,0),v(a,1,1),v(a,-1,1),v(a,-1,0),tip,.39)
+  return rud
  }
  // 1: AH-64E Apache Guardian — TADS/PNVS nose sensor turret, AN/APG-78 Longbow mast radar, tandem crew
+ let rud1
  group('1body',()=>{
   rod([0,-1.066,-2.02],[0,-1.46,-2.02],.212,steel,.78,16)
   rod([0,-1.18,-2.02],[0,-1.26,-2.02],.302,seal,.7,16)
@@ -177,7 +192,7 @@ export function createFleet({group,tri,quad,loaf,foil,box,uv}){
    foil([[s*.02,5.91,7.36,.306,.078],[s*1.679,6.15,7.45,.223,.042]],light,.43)
    for(let k=0;k<4;k++)rod(v(.105,1.95,.08),v(.35,1.345,.353*(k-1)),.025,steel,1.3)
   }
-  fin([[0,.267,5.91,7.19,.116],[0,1.78,6.85,7.54,.078],[0,1.89,6.948,7.57,.06]],olive,orange,light,0)
+  rud1=fin([[0,.267,5.91,7.19,.116],[0,1.78,6.85,7.54,.078],[0,1.89,6.948,7.57,.06]],olive,orange,light,0,1)
   rod([0,.18,5.73],[0,-.695,6.49],.068,steel);wheel(0,-.717,6.49,.236)
   rod([0,1.17,0],[0,2.18,0],.115,steel,1.22,14)
   // AN/APG-78 Longbow millimeter-wave fire-control radar radome above mast
@@ -206,6 +221,7 @@ export function createFleet({group,tri,quad,loaf,foil,box,uv}){
    panel([h,c,e,f,g],glass,2.43,.047)
   }
  })
+ group('1rud0',rud1)
  group('1main',()=>{
   for(let k=0;k<4;k++){
    let a=PI*.5*k,t=(d,z,y)=>[d*cos(a)-z*sin(a),y,d*sin(a)+z*cos(a)]
@@ -226,6 +242,7 @@ export function createFleet({group,tri,quad,loaf,foil,box,uv}){
  })
 
  // 2: F-35A Lightning II — Smooth 28-segment stealth chine fuselage, DSI intakes, sapphire EOTS, 3D HMDS cockpit
+ const rud2={}
  group('2body',()=>{
   const oxide=0x505862,graphite=0x414b55,lead=0x6f7984,edge=0xa7b0b8
   // Smooth stealth chined radome + RAM nose seam
@@ -248,7 +265,7 @@ export function createFleet({group,tri,quad,loaf,foil,box,uv}){
    foil([[s*1.23,-1.578,3.71,.173,.164],[s*1.95,-.966,3.444,.152,.117],[s*5.312,1.58,2.776,.116,.047],[s*5.347,1.636,2.713,.114,.018]],graphite,.63)
    // RAM (Radar Absorbent Material) sawtooth & alignment trim lines
    for(let [a,b] of [[[1.7,.289,-1.06],[5.25,.14,1.65]],[[1.946,.228,2.91],[5.292,.155,2.51]],[[2.07,.302,.32],[4.964,.167,2.615]],[[1.85,.295,2.04],[3.866,.22,1.665]],[[3.171,.2,.11],[3.147,.242,3.11]]])rod(v(...a),v(...b),.013,0x8d97a1,.52,4)
-   fin([[1.287*s,.193,1.5,5.365,.123],[1.596*s,.684,1.93,5.437,.105],[2.361*s,2.524,3.895,5.547,.051],[2.429*s,2.681,4.08,5.534,.028]],oxide,edge,graphite,1)
+   rud2[s]=fin([[1.287*s,.193,1.5,5.365,.123],[1.596*s,.684,1.93,5.437,.105],[2.361*s,2.524,3.895,5.547,.051],[2.429*s,2.681,4.08,5.534,.028]],oxide,edge,graphite,1,2)
    for(let j=0;j<4;j++)rod(v(2.273,.262,1.583+j*.085),v(2.504,.255,1.788+j*.085),.017,seal,.4)
    navLight(s*5.31,.121,2.671,s)
   }
@@ -258,10 +275,12 @@ export function createFleet({group,tri,quad,loaf,foil,box,uv}){
   loaf([[-3.82,.528,.502,.752],[-3.76,.527,.502,.753]],graphite,.68,32)
   bubble([[-5.477,.01,.015,.597],[-5.062,.37,.31,.64],[-4.44,.497,.451,.725],[-3.743,.522,.495,.75],[-3.11,.499,.442,.78],[-2.541,.407,.294,.854],[-2.186,.122,.116,.919]],0x3b3528)
  })
+ for(let s of [-1,1])group('2rud'+s,rud2[s])
  for(let s of [-1,1])group('2tail'+s,()=>foil([[s*.74,3.91,6.43,.094,.079],[s*1.5,3.46,6.918,.069,.094],[s*3.47,5.089,6.106,-.14,.064],[s*3.52,5.185,6.003,-.154,.014]],0x535d69,.67))
  wheels(2)
 
  // 3: AC-130J Ghostrider / Super Hercules — EO/IR sensor turrets, 6-blade Dowty R391 scimitar props, flight deck
+ let rud3
  group('3body',()=>{
   const pearl=0xbabcbc,white=0xdbe0e2,red=0xc74226,slate=0x4b5a68
   loaf([[-6.13,.037,.04,-.268],[-5.93,.46,.338,-.207],[-5.648,.636,.52,-.124],[-5.21,.735,.575,-.061]],slate,.56,30)
@@ -294,7 +313,7 @@ export function createFleet({group,tri,quad,loaf,foil,box,uv}){
    }
    navLight(s*7.835,.666,.99,s)
   }
-  fin([[0,.825,2.369,6.697,.143],[0,1.33,3.781,6.878,.114],[0,3.19,5.119,6.872,.083],[0,3.449,5.341,6.86,.055]],white,red,slate,2)
+  rud3=fin([[0,.825,2.369,6.697,.143],[0,1.33,3.781,6.878,.114],[0,3.19,5.119,6.872,.083],[0,3.449,5.341,6.86,.055]],white,red,slate,2,2)
   for(let s of [-1,1])foil([[s*.061,4.334,6.535,.832,.13],[s*2.961,4.721,6.213,1.17,.067],[s*3.072,4.797,6.122,1.187,.02]],pearl,.52)
   // Flight-deck & cabin glazing LAST
   for(let s of [-1,1]){
@@ -304,6 +323,7 @@ export function createFleet({group,tri,quad,loaf,foil,box,uv}){
    for(let j=0;j<8;j++)box(s*.908,.164,-3.317+j*.746,.045,.148,.201,glass,2.45)
   }
  })
+ group('3rud0',rud3)
  // 6-blade Dowty R391 curved scimitar composite propellers (authentic C-130J / AC-130J)
  for(let m=0;m<4;m++)group('3prop'+m,()=>{
   for(let i=0;i<6;i++){
@@ -317,6 +337,7 @@ export function createFleet({group,tri,quad,loaf,foil,box,uv}){
  wheels(3,-4.22,.922)
 
  // 4: AIDC F-CK-1C Ching-Kuo (IDF) — Pitot boom, twin oval intakes, Sky Sword wingtip rails, 3D cockpit
+ let rud4
  group('4body',()=>{
   const pale=0x9dabb5,blue=0x304c69,tip=0xbed0d8
   rod([0,-.14,-8.48],[0,-.132,-7.89],.021,steel,1.12,8)
@@ -339,7 +360,7 @@ export function createFleet({group,tri,quad,loaf,foil,box,uv}){
    loaf([[3.641,.564,.516,-.038],[5.909,.51,.513,-.065]],0x788694,.7,26,s*.491)
    jet(.491*s,-.065,6.85,.374)
   }
-  fin([[0,.424,.875,5.764,.152],[0,1.326,2.654,5.851,.117],[0,2.912,4.373,6.134,.062],[0,3.213,4.612,6.191,.043]],blue,tip,0x567183,3)
+  rud4=fin([[0,.424,.875,5.764,.152],[0,1.326,2.654,5.851,.117],[0,2.912,4.373,6.134,.062],[0,3.213,4.612,6.191,.043]],blue,tip,0x567183,3,2)
   for(let s of [-1,1]){
    panel([[s*.113,1.63,3.664],[s*.074,2.646,5.685],[s*.087,2.327,4.812]],0xe4e7df)
    rod([s*.113,1.73,3.79],[s*.078,2.646,5.685],.025,orange)
@@ -349,6 +370,7 @@ export function createFleet({group,tri,quad,loaf,foil,box,uv}){
   loaf([[-3.127,.443,.538,.755],[-3.054,.433,.537,.75]],steel,.88,34)
   bubble([[-5.369,.016,.023,.541],[-5,.326,.365,.597],[-4.02,.432,.545,.684],[-3.53,.466,.57,.728],[-3.1,.421,.522,.751],[-2.079,.373,.32,.811],[-1.63,.225,.171,.838],[-1.32,.013,.025,.831]],glass)
  })
+ group('4rud0',rud4)
  for(let s of [-1,1])group('4tail'+s,()=>foil([[s*.76,3.28,5.58,-.048,.092],[s*1.18,3.68,6.016,-.06,.102],[s*2.93,5.263,6.207,-.189,.056]],0x8c9fab,.63))
  wheels(4)
  flankers({group,loaf,foil,box,tri,quad,rod,bubble,jet,navLight,wheels,cockpit})

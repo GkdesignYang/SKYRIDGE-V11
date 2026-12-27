@@ -96,12 +96,13 @@ export function flankers({group,loaf,foil,box,tri,quad,rod,bubble,jet,navLight,w
      for(let sign of [-1,1]){
       const p=(y,z)=>side(y,z,sign*.076)
       quad(p(y1,f1),p(y2,f2),p(y2,b2-.59),p(y1,b1-.73),k===2?cap:k===1?base:shade,.59)
-      quad(p(y1,b1-.719),p(y2,b2-.578),p(y2,b2),p(y1,b1),k===2?cap:j?pale:shade,.52)
+      if(k!==1)quad(p(y1,b1-.719),p(y2,b2-.578),p(y2,b2),p(y1,b1),k===2?cap:j?pale:shade,.52)
      }
-     for(let [a,b] of [[f1,f2],[b1,b2]])quad(side(y1,a,-.076),side(y1,a,.076),side(y2,b,.076),side(y2,b,-.076),shade,.62)
+     quad(side(y1,f1,-.076),side(y1,f1,.076),side(y2,f2,.076),side(y2,f2,-.076),shade,.62)
+     quad(side(y1,k===1?b1-.73:b1,-.076),side(y1,k===1?b1-.73:b1,.076),side(y2,k===1?b2-.59:b2,.076),side(y2,k===1?b2-.59:b2,-.076),k===1?0x48525c:shade,k===1?.42:.62)
     }
     quad(side(3.96,5.91,-.076),side(3.96,5.91,.076),side(3.96,7.8,.076),side(3.96,7.8,-.076),cap,.54)
-    for(let sign of [-1,1])badge((u,v,d)=>side(2.44+v,5.99+u,sign*(.077+d)),.655)
+    for(let sign of [-1,1])badge((u,v,d)=>side(2.44+v,5.84+u,sign*(.077+d)),.655)
     foil([[-.5,4.92,7.27,s*1.83,.081],[-1.62,6.63,7.52,s*2.01,.035]],shade,.53,true)
     if(j)box(1.97*s,3.53,7.6,.156,.19,.76,cap,.41)
    }
@@ -109,6 +110,19 @@ export function flankers({group,loaf,foil,box,tri,quad,rod,bubble,jet,navLight,w
    cockpit(-4.95,.74,1.06,j?0x26343f:0x2b6e7d)
    loaf([[-5.705,.528,.65,.81],[-5.635,.529,.656,.815]],shade,.68,28)
    bubble([[-6.441,.04,.028,.72],[-6.16,.356,.376,.78],[-5.67,.51,.624,.803],[-4.98,.529,.689,.866],[-4.22,.48,.598,.913],[-3.48,.394,.38,.939],[-3.04,.17,.142,.982]],j?0x243342:0x1f3950)
+  })
+  // Movable twin vertical tail rudders (hinge axes [±1.680,1.04,6.841] -> [±1.954,3.62,7.182])
+  for(let s of [-1,1])group(id+'rud'+s,()=>{
+   const side=(y,z,d=0)=>[s*(1.57+.106*y+d),y,z]
+   const y1=1.04,zH1=7.56-.719,zT1=7.56,y2=3.62,zH2=7.76-.578,zT2=7.76
+   for(let sign of [-1,1]){
+    const p=(y,z)=>side(y,z,sign*.076)
+    quad(p(y1,zH1),p(y2,zH2),p(y2,zT2),p(y1,zT1),j?pale:shade,.52)
+   }
+   quad(side(y1,zH1,-.076),side(y1,zH1,.076),side(y2,zH2,.076),side(y2,zH2,-.076),0x48525c,.42)
+   quad(side(y1,zT1,-.076),side(y1,zT1,.076),side(y2,zT2,.076),side(y2,zT2,-.076),shade,.62)
+   quad(side(y1,zH1,-.076),side(y1,zT1,-.076),side(y1,zT1,.076),side(y1,zH1,.076),0x48525c,.42)
+   quad(side(y2,zH2,-.076),side(y2,zH2,.076),side(y2,zT2,.076),side(y2,zT2,-.076),0x48525c,.42)
   })
   for(let s of [-1,1])group(id+'tail'+s,()=>foil([[s*1.92,4.1,7.95,-.228,.124],[s*2.56,4.4,8.3,-.28,.135],[s*4.98,7.31,8.04,-.539,.032]],j?base:pale,.63))
   wheels(id,-4.27,1.47)

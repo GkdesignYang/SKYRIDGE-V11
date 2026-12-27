@@ -37,7 +37,7 @@ let w,s=create(0,0),active=false,panel='',previous='',av=true,quality=0,menuMap=
 let last=0,dirty=true,scale=.78,frames=0,total=0,toastTime,stick=[0,0],drag=null,held={},lastStart=0
 const touch=()=>matchMedia('(pointer:coarse),(max-width:720px)').matches
 const names=['机尾跟随','互动座舱','抬头显示','侧后跟拍']
-const hints=['方向键控制姿态 · H 自动驾驶','I 开启除冰 · 注意风切变','依次点击亮起的座舱开关','保持航向，轻柔接地 · H 辅助进场','点击小地图规划航线']
+const hints=['↑↓ 升降 · ←→ 滚转 · AD 尾翼舵转向 · H 自动驾驶','I 开启除冰 · 注意风切变','依次点击亮起的座舱开关','保持航向，轻柔接地 · H 辅助进场','点击小地图规划航线']
 const inHangar=()=>!active&&!s.photo&&s.cam===0
 el('types').innerHTML=fleet.map((f,i)=>'<button data-a="pick'+i+'" class="aircard" aria-label="'+f.id+' '+f.name+'"><img alt="" src="card'+i+'.webp" draggable="false"><div><b>'+f.id+'</b><span>'+f.name+'</span></div><i><svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg></i></button>').join('')
 function pick(i){
@@ -219,7 +219,7 @@ function show(id,back=''){
   html='<p>沿金色标记飞行，进入航点 630 米范围即可通过。偏离航线时可打开地图，也可用自动驾驶返回航线。</p>'
   if(s.craft===1)html+='<p>直升机模式下，X 切换悬停，摇杆上下改变高度，左右倾斜转弯。解除驻车后将油门推过一半可离地。</p>'
   if(s.battle)html='<p>空格按住开火，T 切目标，R 切武器，K 释放干扰。H 开关巡航。辅助模式自动跟踪，手动模式需调整方向。炮艇手动使用火炮时向左舷瞄准。</p>'
-  for(let [name,key] of [[s.craft===1?'上升 / 下降':'抬头 / 低头','↑ ↓'],[s.craft===1?'向左 / 向右转弯':'向左 / 向右滚转','A D ← →'],['左 / 右偏航','Q E'],['加 / 减油门','W S'],['临时加力 / 减速','Shift B'],['切换视角 / 地图','C N'],s.craft===1?['自动驾驶 / 悬停 / 除冰','H X I']:['自动驾驶 / 起落架 / 除冰','H G I'],['暂停 / 继续',s.battle?'P':'P Space'],['切换天气（含摄影模式）','Y'],['摄影模式','V'],['静音 / 全屏','M F']])html+=row(name,key.split(' ').map(q=>'<kbd>'+q+'</kbd>').join(''))
+  for(let [name,key] of [[s.craft===1?'上升 / 下降':'升降舵（抬头 / 低头）','↑ ↓'],[s.craft===1?'向左 / 向右侧倾':'副翼滚转（左 / 右倾）','← →'],[s.craft===1?'尾桨转向（左 / 右偏航）':'尾翼舵转向（左 / 右偏航）','A D Q E'],['加 / 减油门','W S'],['临时加力 / 减速','Shift B'],['切换视角 / 地图','C N'],s.craft===1?['自动驾驶 / 悬停 / 除冰','H X I']:['自动驾驶 / 起落架 / 除冰','H G I'],['暂停 / 继续',s.battle?'P':'P Space'],['切换天气（含摄影模式）','Y'],['摄影模式','V'],['静音 / 全屏','M F']])html+=row(name,key.split(' ').map(q=>'<kbd>'+q+'</kbd>').join(''))
   html+='<p>选机页展示街机模式下的游戏实测值。加速为 5 秒全推力增加的时速，倾侧为满杆半秒后的角度，转向为三成横向输入 2 秒后的航向变化。初始速度为固定翼 504 km/h，直升机 194 km/h。</p>'
   html+='<p>'+(s.craft===1?'':'选择喷气机进入「自由飞行」，持续按 ↑ 或向上推住摇杆可完成筋斗。')+'按 V 进入摄影模式，拖动日照滑杆可改变光线角度。按住画面拖动可向四周观察，松手回正。鼠标滚轮调节追尾距离。触屏用左侧滑杆调整油门，右侧摇杆上推抬头，建议横屏。</p><p>座舱使用虚构游戏开关。点击导航屏规划航线，点击姿态或动力屏实时放大，再点收起。点击顶部状态屏切换自动驾驶。选「冷舱起飞」，按亮灯顺序启动，解除刹车后加油门，看到提示时抬头。黄昏着陆时，控制下沉速度、保持机翼平稳，接地后自动刹车。</p>'+btn('back','返回','primary')
  }
@@ -432,7 +432,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&running())
 const axis=(a,b)=>+!!a- +!!b
 function input(){
  let k=held
- return {x:clamp(axis(k.KeyD||k.ArrowRight,k.KeyA||k.ArrowLeft)+stick[0],-1,1),y:clamp(axis(k.ArrowUp,k.ArrowDown)+stick[1],-1,1),yaw:axis(k.KeyE,k.KeyQ),thr:axis(k.KeyW,k.KeyS),boost:k.ShiftLeft||k.ShiftRight,brake:k.KeyB&&!s.onGround}
+ return {x:clamp(axis(k.ArrowRight,k.ArrowLeft)+stick[0],-1,1),y:clamp(axis(k.ArrowUp,k.ArrowDown)+stick[1],-1,1),yaw:axis(k.KeyD||k.KeyE,k.KeyA||k.KeyQ),thr:axis(k.KeyW,k.KeyS),boost:k.ShiftLeft||k.ShiftRight,brake:k.KeyB&&!s.onGround}
 }
 const pad=el('pad')
 capture(el('fire'),()=>{lastFirePointer=performance.now();if(running()&&s.battle){held.fire=true;action('fire')}},()=>{},()=>{held.fire=false})
@@ -512,7 +512,7 @@ function tick(now){
  if((live||dirty)&&!panel){
   let t=performance.now(),base=quality===1?.56:quality===2?Math.min(1.55,Math.max(1.25,devicePixelRatio)):scale
   if(inHangar()){
-   const demo={...s,preview:true,inspectGun,gear:false,engine:false,frame:null,pos:regions[region].hangarPos.slice(),bank:-.19,pitch:0,yaw:-D,intro:0,
+   const demo={...s,preview:true,inspectGun,gear:false,engine:false,frame:null,pos:regions[region].hangarPos.slice(),bank:0,pitch:0,yaw:-D,intro:0,
     orbit:(inspectGun?[2.35,2.06,2.4,1.88,-2.29,-2.36,-2.36][s.craft]:2.384)+s.orbit,
     tilt:(inspectGun?(s.craft===1?.31:s.craft===3?.071:-.37):-.36)+s.tilt,sunAngle:inspectGun&&s.craft>=4?52:145,zoom:1}
    w.frame(demo,0,drag?.88:1.33)

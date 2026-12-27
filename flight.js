@@ -15,10 +15,10 @@ export function create(id,mode,craft=0,spot=-1,region=0){
  let m=reg.missions[id],cold=id===2,landing=id===3
  if(id!==4)spot=-1
  if(spot>=0)m={...m,...reg.landscapes[spot]}
- return {id,region:reg.id,m,mode,craft,spin:.31,hover:false,spot,sunAngle:m.sunAngle||0,pos:[...m.start],yaw:m.heading*D,bank:id===0?-.29:0,pitch:landing?-3.6*D:0,path:landing?-4*D:0,
- spools:Array(fleet[craft].engines).fill(cold?0:landing?.245:.74),speed:cold?0:landing?(craft===1?53:83):fleet[craft].cruise,ail:0,elev:0,power:cold?0:landing?.245:.74,throttle:cold?0:landing?.245:.74,
+ return {id,region:reg.id,m,mode,craft,spin:.31,hover:false,spot,sunAngle:m.sunAngle||0,pos:[...m.start],yaw:m.heading*D,bank:0,pitch:landing?-3.6*D:0,path:landing?-4*D:0,
+ spools:Array(fleet[craft].engines).fill(cold?0:landing?.245:.74),speed:cold?0:landing?(craft===1?53:83):fleet[craft].cruise,ail:0,elev:0,rud:0,power:cold?0:landing?.245:.74,throttle:cold?0:landing?.245:.74,
  engine:!cold,stage:cold?0:3,gear:cold||landing||craft===1,onGround:cold,brake:cold,auto:false,deice:false,ice:0,g:1,boost:false,
- elapsed:0,index:0,cam:cold?1:0,orbit:0,tilt:0,intro:id===0?1:0,sky:m.sky,weather:conditions(m.sky),
+ elapsed:0,index:0,cam:cold?1:0,orbit:0,tilt:0,intro:0,sky:m.sky,weather:conditions(m.sky),
  points:m.points.map(p=>[...p]),groundSpeed:0,sink:0,travel:0,agl:0,done:false,alpha:0,stalled:false,gust:0,warning:'',lastLog:-1,fail:'',iceWarn:false}
 }
 export const dist=(p,q)=>Math.hypot(...sub(p,q))
@@ -49,7 +49,7 @@ export function attitude(s,dt,a,b,yaw,sim,landing,flow,turbulence,vStall){
  // In the local frame a sustained pull continues through the zenith and nadir.
  fwd=rotatePair(fwd,up,pitchStep)
  up=unit(cross(right,fwd))
- fwd=rotatePair(fwd,right,yaw*.265*f.turn*dt)
+ fwd=rotatePair(fwd,right,yaw*(sim?.46:.62)*f.turn*(.45+.55*flow)*dt)
  right=unit(cross(fwd,up))
  let bankYaw=-(s.auto||!sim?.595:.40)*right[1]*(s.auto?1:f.turn)*flow*(1-Math.min(1,Math.abs(b)*1.4))*dt
  fwd=unit(yawWorld(fwd,bankYaw));right=unit(yawWorld(right,bankYaw));up=unit(cross(right,fwd))
@@ -108,7 +108,7 @@ export function air(s,dt,keys,ground,notify,hitBuilding=null){
    const toCenter=wrap(Math.atan2(27850-p[0],p[2]-27850)-s.yaw)
    a=clamp(a+clamp(toCenter*1.1,-.65,.65),-1,1)
    b=clamp(b+clamp((.08-s.pitch)*1.4,-.1,.45),-1,1)
-  }else if(s.battle&&!heli&&s.battle.target&&Math.abs(a)<.15&&Math.abs(b)<.15){
+  }else if(s.battle&&!heli&&s.battle.target&&Math.abs(a)<.15&&Math.abs(b)<.15&&Math.abs(yaw)<.15){
    const tg=s.battle.target,q=sub(tg.pos,p),dh=Math.hypot(q[0],q[2])
    const da=wrap(Math.atan2(q[0],-q[2])-s.yaw)
    if(Math.abs(da)<.62){
@@ -155,9 +155,10 @@ export function air(s,dt,keys,ground,notify,hitBuilding=null){
    let offset=clamp(Math.atan2(q[1],Math.max(350,dh)),-.35,.44)
    a=clamp((clamp(da*2.8,-1.06,1.06)-s.bank)*1.2,-1,1)
    b=s.onGround?(s.speed>Math.max(68,profile.stall*1.46)?.55:0):clamp((offset-s.pitch)*1.46,-1,1)
+   yaw=clamp(da*.28,-.45,.45)
    s.throttle=s.onGround||s.speed<136?1:clamp(.61+(Math.min(185,profile.cruise)-s.speed)*.009,.12,.93)
    s.brake=false
-  }else{a=-s.bank;b=-s.pitch;s.throttle=.65}
+  }else{a=-s.bank;b=-s.pitch;yaw=0;s.throttle=.65}
  }
  if(!s.auto)s.throttle=clamp(s.throttle+keys.thr*dt*.47,0,1)
  s.boost=keys.boost&&s.engine
@@ -169,7 +170,7 @@ export function air(s,dt,keys,ground,notify,hitBuilding=null){
  }
  s.power=total/s.spools.length
  const response=profile.stick
- s.elev=approach(s.elev,b,(sim?3.76:6.2)*response,dt);s.ail=approach(s.ail,a,(sim?4.2:7.8)*response,dt)
+ s.elev=approach(s.elev,b,(sim?3.76:6.2)*response,dt);s.ail=approach(s.ail,a,(sim?4.2:7.8)*response,dt);s.rud=approach(s.rud||0,yaw,(sim?4.8:7.5)*response,dt)
  let turbulence=profile.wind*(sim?1:.45)*wx.wet*(Math.sin(t*2.84)+Math.sin(t*1.51)*.5+Math.sin(t*.7)*1.7)
  const manualRotor=heli
  if(manualRotor){
@@ -185,7 +186,7 @@ export function air(s,dt,keys,ground,notify,hitBuilding=null){
   s.climb=approach(s.climb??-s.sink,s.onGround?0:(s.hop>0?9:0)+s.elev*27,Math.abs(b)<.05?5.4:3.8,dt)
   s.bank=approach(s.bank,s.onGround?0:s.ail*.64,3.8,dt)
   s.pitch=approach(s.pitch,s.onGround?0:s.elev*.29-.0012*s.speed,3.8,dt)
-  s.yaw+=dt*(yaw*.93+s.bank*1.08)*(s.onGround?0:1)
+  s.yaw+=dt*(s.rud*1.12+s.bank*1.08)*(s.onGround?0:1)
   s.frame=axes(s.yaw,s.pitch,s.bank);s.track=axes(s.yaw)[2]
   s.camLean=s.bank*.62;s.path=0;s.g=1+s.elev*.36
  }else{
@@ -207,12 +208,12 @@ export function air(s,dt,keys,ground,notify,hitBuilding=null){
  s.speed=clamp(old+dt*(accel-(s.onGround&&(s.brake||keys.brake)?24:0)),s.onGround?0:27,profile.max)
  if(old<340&&s.speed>=340)notify('boom')
  if(s.onGround){
-  s.bank=0;s.yaw+=yaw*dt*.3*clamp(s.speed/10,0,1)
+  s.bank=0;s.yaw+=s.rud*dt*.52*clamp(s.speed/8,0,1)
   s.pitch=approach(s.pitch,Math.max(0,s.elev)*.24,4,dt)
   if(s.speed>vStall*1.13&&s.pitch>.036){s.onGround=false;s.path=.035;notify('airborne')}
   else if(!landing&&s.speed>vStall*1.25&&s.lastLog<0){notify('rotate');s.lastLog=t}
  }
- if(!s.onGround)attitude(s,dt,a,b,yaw,sim,landing,flow,turbulence,vStall)
+ if(!s.onGround)attitude(s,dt,a,b,s.rud,sim,landing,flow,turbulence,vStall)
  else {s.frame=s.track=null;s.alpha=0}
  }
  let dir=s.track||axes(s.yaw,s.path)[2]

@@ -261,12 +261,29 @@ export async function world(canvas,progress){
     const o=sub(place(pos,ax,...pivot),place([0,0,0],rotation,...pivot))
     moving.push([key,o,rotation])
    }
+   function hingeAxis(key,pBot,pTop,angle){
+    if(!groups[key])return
+    const d=sub(pTop,pBot),L=Math.hypot(...d)||1,u=mul(d,1/L),c=C(angle),sn=S(angle)
+    const rotVec=([x,y,z])=>{
+     const k=dot(u,[x,y,z])*(1-c)
+     return [x*c+(u[1]*z-u[2]*y)*sn+u[0]*k,y*c+(u[2]*x-u[0]*z)*sn+u[1]*k,z*c+(u[0]*y-u[1]*x)*sn+u[2]*k]
+    }
+    const toWorld=v=>add(mul(ax[0],v[0]),add(mul(ax[1],v[1]),mul(ax[2],-v[2])))
+    hinge(key,pBot,[toWorld(rotVec([1,0,0])),toWorld(rotVec([0,1,0])),mul(toWorld(rotVec([0,0,1])),-1)])
+   }
    for(let side of [-1,1])for(let tail of [false,true]){
     const key=(plane?String(plane):'')+(tail?'tail':'wing')+side
     if(!groups[key])continue
     let a=(tail?.19:.105)*(s.elev||0)+side*(tail?.08:.19)*(s.ail||0)
     hinge(key,[0,tail?-.18:.12,tail?(plane>=5?6.18:5.07):2.83],localAxes(0,a,0))
    }
+   const rudAng=(s.rud||0)*.44
+   if(plane===0)hingeAxis('rudder',[0,1.162,5.210],[0,3.037,5.966],rudAng)
+   else if(plane===1)hingeAxis('1rud0',[0,.267,6.832],[0,1.78,7.347],rudAng)
+   else if(plane===2)for(let side of [-1,1])hingeAxis('2rud'+side,[side*1.596,.684,4.455],[side*2.361,2.524,5.084],rudAng)
+   else if(plane===3)hingeAxis('3rud0',[0,1.33,6.011],[0,3.19,6.381],rudAng)
+   else if(plane===4)hingeAxis('4rud0',[0,1.326,4.956],[0,2.912,5.641],rudAng)
+   else if(plane>=5)for(let side of [-1,1])hingeAxis(plane+'rud'+side,[side*1.680,1.04,6.841],[side*1.954,3.62,7.182],rudAng)
    for(let [key,pivot,axis] of profile.rotors||[]){
     let spin=s.spin??.31
     const rot=axis===0?localAxes(0,0,spin):axis===1?localAxes(spin,0,0):localAxes(0,spin*2.13,0)
