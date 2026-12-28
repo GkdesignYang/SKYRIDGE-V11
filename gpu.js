@@ -23,6 +23,8 @@ uniform vec4 weather;
 uniform sampler2D heights,alps,stone,sky,paint;
 uniform sampler2D relief,wave,cliffs,leaves,earth,plants;
 uniform int kind,variant,linearOut,region;
+uniform sampler2D cityGrid;
+uniform int cityDetail;
 uniform vec3 precip;
 uniform sampler2D finishMap,understory;
 uniform vec4 dynPos[4];
@@ -68,8 +70,17 @@ void main(){
   }
   if(kind==3){
    vec3 base=root.xyz-eye;
+   if(cityDetail==1){
+    vec2 at=(root.xz-vec2(25344.,28416.))/vec2(8192.,4096.);
+    if(info.w>1.){
+     if(dot(base,base)>6250000.){gl_Position=vec4(2.,2.,2.,1.);return;}
+    }else if(all(greaterThanEqual(at,vec2(0.)))&&all(lessThan(at,vec2(1.)))){
+     vec3 block=textureLod(cityGrid,at,0.).rgb;
+     if(block.r>.18||block.b>.01||block.g>.05){gl_Position=vec4(2.,2.,2.,1.);return;}
+    }
+   }
    float v=float(gl_VertexID>>1),u=float(gl_VertexID&1);
-   float dx=(u-.5+v*info.w)*root.w;
+   float dx=(u-.5+v*(info.w>1.?0.:info.w))*root.w;
    float inv=inversesqrt(dot(base.xz,base.xz)+.002);
    float lean=clamp(-base.y*inv*.72,0.,1.)*info.x*v*.74;
    vec2 side=vec2(-base.z,base.x);
@@ -535,6 +546,24 @@ void main(){
     float ao=(.72-((1.-ny)*.36+cover*.08)*.42)*(1.-storm*.18);
     vec3 skyAmb=mix(vec3(.28,.40,.62),vec3(.36,.28,.29),dusk*.65)*ao;
     vec3 sunCol=mix(vec3(1.52,1.38,1.12),vec3(2.05,.82,.36),dusk)*light;
+    // Two-metre GIS mask: pavement class, street canopy and building height.
+    vec2 atlas=(q-vec2(25344.,28416.))/vec2(8192.,4096.);
+    if(cityDetail==1&&all(greaterThanEqual(atlas,vec2(0.)))&&all(lessThan(atlas,vec2(1.)))){
+     vec3 layers=texture(cityGrid,atlas).rgb;
+     float fade=smoothstep(0.,.009,min(min(atlas.x,atlas.y),min(1.-atlas.x,1.-atlas.y)));
+     vec3 pavement=mix(vec3(.52,.51,.49),vec3(.245,.26,.283),smoothstep(.48,.76,layers.r));
+     albedo=mix(albedo,toLin(pavement),fade*.84*smoothstep(.08,.31,layers.r));
+     albedo=mix(albedo,toLin(vec3(.19,.31,.195)),fade*.88*layers.g);
+     vec2 stepUV=sun.xz/vec2(8192.,4096.);
+     float occ=0.;
+     for(int j=0;j<7;j++){
+      float m=3.5*exp2(float(j)*.84);
+      float roof=textureLod(cityGrid,atlas+stepUV*m,float(j)*.38).b*127.5;
+      occ=max(occ,smoothstep(.1,2.+m*.14,roof-m*max(.12,sun.y)));
+     }
+     sunCol*=1.-.68*fade*occ;
+     skyAmb*=1.-.18*fade*occ;
+    }
     // Alpine snow subsurface cool blue shadow bounce
     float snowMask=region==0?clamp(max(firn,smoothstep(.42,.74,albedo.r)*smoothstep(.35,.7,ny)),0.,1.):0.;
     skyAmb+=snowMask*vec3(.06,.11,.20)*(1.-direct);
@@ -680,14 +709,14 @@ void main(){
     vec3 archEmit=vec3(0.);
     if((glassWall||masonryWall)&&abs(N.y)<.45){
      vec3 wp=eye+delta;
-     float wx=wp.x*abs(N.z)+wp.z*abs(N.x);
+     float wx=dot(wp.xz,normalize(vec2(N.z,-N.x)));
      vec2 cellSz=glassWall?vec2(3.6,3.9):vec2(3.8,3.4);
      vec2 gUV=vec2(wx,wp.y)/cellSz;
      vec2 cell=floor(gUV),fUV=fract(gUV);
      vec2 pad=glassWall?vec2(.08,.11):vec2(.22,.24);
      vec2 wM=smoothstep(pad,pad+.05,fUV)*(1.-smoothstep(1.-pad-.05,1.-pad,fUV));
      float pane=wM.x*wM.y;
-     float winFade=clamp(1.-d/6800.,0.,1.);
+     float winFade=clamp(1.-d/6800.,0.,1.)*(1.-smoothstep(.35,1.55,max(fwidth(gUV.x),fwidth(gUV.y))));
      pane=mix(glassWall?.68:.35,pane,winFade);
      float room=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5453);
      float band=fract(cell.y*.13);
@@ -1003,7 +1032,23 @@ export function accelerate(main,engine,groups){
  g.bufferData(g.ARRAY_BUFFER,48,g.STATIC_DRAW)
  ;[3,2,3,4].forEach((size,i)=>{g.enableVertexAttribArray(i);g.vertexAttribPointer(i,size,g.FLOAT,false,48,[0,12,20,32][i])})
  g.bindVertexArray(null)
- let cityVerts=0
+ let cityVerts=0,tiles=null,streetCount=0
+ const detailLoc=loc('cityDetail')
+ const cityGrid=texture(15,'cityGrid',new Uint8Array(4),1,1,true,false,g.CLAMP_TO_EDGE,g.CLAMP_TO_EDGE)
+ const streetVA=g.createVertexArray(),streetVBO=g.createBuffer()
+ g.bindVertexArray(streetVA);g.bindBuffer(g.ARRAY_BUFFER,streetVBO)
+ for(const k of [4,5]){g.enableVertexAttribArray(k);g.vertexAttribPointer(k,4,g.FLOAT,false,32,(k-4)*16);g.vertexAttribDivisor(k,1)}
+ g.bindVertexArray(null)
+ function visible(tile,eye,ca,w,h,focus){
+  if(tile.always)return true
+  const x=(tile.x0+tile.x1)*.5-eye[0],y=tile.y*.5-eye[1],z=(tile.z0+tile.z1)*.5-eye[2]
+  const rad=.5*Math.hypot(tile.x1-tile.x0,tile.z1-tile.z0,tile.y)+30
+  if(x*x+z*z>(rad+(tile.tall?15500:6800))**2)return false
+  const dot=a=>x*a[0]+y*a[1]+z*a[2],depth=dot(ca[2])
+  if(depth < -rad)return false
+  const sx=w/(2*focus),sy=h/(2*focus)
+  return Math.abs(dot(ca[0]))<depth*sx+rad*Math.hypot(1,sx)&&Math.abs(dot(ca[1]))<depth*sy+rad*Math.hypot(1,sy)
+ }
  const identityMat3=new Float32Array([1,0,0,0,1,0,0,0,1])
 
  const foliageVA=g.createVertexArray(),instances=g.createBuffer()
@@ -1117,6 +1162,16 @@ export function accelerate(main,engine,groups){
  let curW=0,curH=0,frameUsedShadow=false,curDusk=0,curRegion=0
 
  return {
+  setBlocks(city,img){
+   tiles=city?.tiles||null
+   streetCount=city?.trees?.length/8||0
+   g.activeTexture(g.TEXTURE15);g.bindTexture(g.TEXTURE_2D,cityGrid)
+   if(img)g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,img)
+   else g.texImage2D(g.TEXTURE_2D,0,g.RGBA,1,1,0,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(4))
+   g.generateMipmap(g.TEXTURE_2D)
+   g.bindBuffer(g.ARRAY_BUFFER,streetVBO)
+   g.bufferData(g.ARRAY_BUFFER,streetCount?city.trees:32,g.STATIC_DRAW)
+  },
   setCity(vertsFloat32){
    const arr=vertsFloat32?.verts||vertsFloat32
    if(arr&&arr.length){
@@ -1188,7 +1243,7 @@ export function accelerate(main,engine,groups){
    g.activeTexture(g.TEXTURE14);g.bindTexture(g.TEXTURE_2D,gpuShadowTex)
    g.uniform1i(L.useGpuShadow,frameUsedShadow?1:0)
    g.uniform1i(L.linearOut,usePost?1:0)
-   g.uniform1i(L.region,curRegion)
+   g.uniform1i(L.region,curRegion);g.uniform1i(detailLoc,tiles?1:0)
    g.uniform1i(L.variant,variant);g.uniform3f(L.precip,rain,snow,flash)
    g.uniformMatrix3fv(L.sunFrame,false,sunlight);g.uniform1f(L.strength,strength);g.uniform3fv(L.centre,centre)
    g.uniform3fv(L.eye,eye);g.uniformMatrix3fv(L.axes,false,ca.flat())
@@ -1210,13 +1265,19 @@ export function accelerate(main,engine,groups){
     g.bufferSubData(g.ARRAY_BUFFER,0,new Float32Array(buffer,engine.buf(16),trees*8))
     g.drawArraysInstanced(g.TRIANGLE_STRIP,0,4,trees)
    }
+   if(streetCount){
+    g.uniform1i(L.kind,3);g.bindVertexArray(streetVA)
+    g.drawArraysInstanced(g.TRIANGLE_STRIP,0,4,streetCount)
+   }
    g.uniform1i(L.kind,2)
    if(cityVerts>0){
     g.bindVertexArray(cityVA)
     g.disable(g.BLEND)
     g.uniform3f(L.origin,0,0,0)
     g.uniformMatrix3fv(L.model,false,identityMat3)
-    g.drawArrays(g.TRIANGLES,0,cityVerts)
+    if(tiles){
+     for(const tile of tiles)if(visible(tile,eye,ca,w,h,focus))g.drawArrays(g.TRIANGLES,tile.first,tile.n)
+    }else g.drawArrays(g.TRIANGLES,0,cityVerts)
    }
    g.bindVertexArray(vao)
    g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA)

@@ -1,6 +1,12 @@
-# SKYRIDGE 云脊 V11 写实重制与战斗特效版
+# SKYRIDGE 云脊 V11.1 台北核心区
 
 包含七款高精度机型、3D 座舱内构、WebGL 2 HDR PBR 渲染、体积云、实时爆炸光影与全部战斗任务。纯静态 HTML、JavaScript、WebAssembly 与离线资源打包，无需构建、安装依赖或配置 API，解压上传至 GitHub Pages 后即可在 **Windows、macOS、Linux、iOS、Android** 各平台浏览器直接游玩。
+
+## V11.1 台北城市更新
+
+在飞行任务中选择台北。新增车站与新光塔、双馆与市府、大安森林公园三个观景起点。约 33.55 km² 核心区使用 36,567 个建筑轮廓、街道面和树点。楼高包含推估值，详见[覆盖范围、精度与数据许可](TAIPEI.md)。
+
+© OpenStreetMap contributors、Overture Maps Foundation、臺北市政府、Terrain Tiles。台北派生数据以 ODbL 1.0 共享。
 
 ## V11 写实重制与战斗特效升级
 

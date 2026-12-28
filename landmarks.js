@@ -1,3 +1,4 @@
+import {appendCore,inCore} from './taipei-core.js'
 // High-detail 3D cities for Shanghai (Region 2) & Taipei (Region 3):
 // - Exquisite multi-part landmarks (Lujiazui trio, Oriental Pearl, Bund & Concession, Waibaidu Bridge,
 //   Taipei 101, Nan Shan Plaza, The Sky Taipei, Taipei Dome, CKS Memorial Hall & Two Halls,
@@ -24,7 +25,7 @@ const MAT_EMIT_WARM = -1.8
 const MAT_EMIT_GREEN = -1.85
 const MAT_EMIT_RED = -2.5
 
-export function buildRegionCity(regionId, ground) {
+export function buildRegionCity(regionId, ground, core=null) {
   if (regionId !== 2 && regionId !== 3) return null
 
   const out = []
@@ -64,9 +65,9 @@ export function buildRegionCity(regionId, ground) {
     return curB
   }
 
-  function endBldg() {
+  function endBldg(offset=out.length) {
     if (!curB) return null
-    curB.vEnd = out.length
+    curB.vEnd = offset
     const b = curB
     curB = null
     if (b.vEnd > b.vStart) buildings.push(b)
@@ -1110,13 +1111,13 @@ export function buildRegionCity(regionId, ground) {
     // 1. 台北 101 Taipei 101 (508 m) — 16-vertex double-notched W-corner bamboo "dou" tiers,
     //    3D Ancient Coin (古钱外圆内方), curling Ruyi crests, observation deck & 3-stage spire!
     {
-      const x = 31833, z = 31319, g = gAt(x, z), y0 = g - sink
+      const x = 31870, z = 31357, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 134)
-      // Expanded Taipei 101 Mall podium east of tower with arched glass skylight spine
-      beginBldg(x + 78, z - 6, 44, 58, 0, g, g + 42, 240)
-      chamferBox(x + 78, y0, z - 6, 86, 112, 34 + sink, 10, 0, 0x8aaab2, MAT_GLASS, 0x5c7078)
-      rotBox(x + 78, y0 + sink + 34, z - 6, 48, 4, 88, 0, 0xc8dce2, MAT_METAL, 0x627a82)
-      dome(x + 78, y0 + sink + 37, z - 6, 22, 42, 8, 16, 4, 0xbee4ea, MAT_GLASS)
+      // Retail podium extends north from the tower along the axis of the block.
+      beginBldg(x + 10, z - 85, 49, 51, 0, g, g + 42, 240)
+      chamferBox(x + 10, y0, z - 85, 98, 102, 34 + sink, 10, 0, 0x8aaab2, MAT_GLASS, 0x5c7078)
+      rotBox(x + 10, g + 34, z - 85, 48, 4, 88, 0, 0xc8dce2, MAT_METAL, 0x627a82)
+      dome(x + 10, g + 37, z - 85, 22, 42, 8, 16, 4, 0xbee4ea, MAT_GLASS)
       endBldg()
 
       beginBldg(x, z, 34, 34, 0, g, g + 508, 560)
@@ -1170,7 +1171,7 @@ export function buildRegionCity(regionId, ground) {
 
     // 2. 台北南山广场 Taipei Nan Shan Plaza (272 m) — Bi-fold praying-hands faceted prism + Breeze podium
     {
-      const x = 32043, z = 31287, g = gAt(x, z), y0 = g - sink
+      const x = 32130, z = 31276, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 96)
       beginBldg(x, z, 28, 26, 0.35, g, g + 272, 340)
       // Breeze Nan Shan terraced retail podium + triangular entrance canopy
@@ -1197,7 +1198,7 @@ export function buildRegionCity(regionId, ground) {
 
     // 3. 陶朱隐园 Agora Garden (93 m) — Iconic 90° Double-Helix DNA Twisting Tower!
     {
-      const x = 32219, z = 30927, g = gAt(x, z), y0 = g - sink
+      const x = 32430, z = 30818, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 65)
       beginBldg(x, z, 28, 22, 0.15, g, g + 95, 220)
       // Central cylindrical elevator core
@@ -1217,6 +1218,7 @@ export function buildRegionCity(regionId, ground) {
     // 4. 台北市政府 Taipei City Hall (Double-Ten 双十 courtyard) + W Taipei / Uni-President + Xinyi Supertalls
     {
       // Taipei City Hall (55m authentic 双十 shaped courtyard wings facing Taipei 101!)
+      if(!core){
       const hx = 31765, hz = 30927, hg = gAt(hx, hz), hy0 = hg - sink
       reserve(hx, hz, 95)
       beginBldg(hx, hz, 54, 48, 0, hg, hg + 56, 260)
@@ -1225,15 +1227,16 @@ export function buildRegionCity(regionId, ground) {
       box(hx, hy0 + sink + 48, hz, 34, 8, 34, 0xd8d2c6, MAT_STONE, 0x5c6670)
       endBldg()
 
+      }
       // W Taipei / Uni-President Plaza (152m & 180m)
-      const wx = 31917, wz = 30573, wg = gAt(wx, wz)
+      const wx = 31940, wz = 30620, wg = gAt(wx, wz)
       reserve(wx, wz, 72)
       beginBldg(wx, wz, 24, 22, 0, wg, wg + 155, 250)
       modernSkyscraper(wx, wg - sink, wz, 46, 152, 42, 0, 0x80a6be, 0x526470, 1)
       endBldg()
 
       // The Sky Taipei (280m pleated bamboo-emerald tower + stepped sky crown)
-      const x = 32012, z = 30988, g = gAt(x, z), y0 = g - sink
+      const x = 31995, z = 31071, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 82)
       beginBldg(x, z, 23, 23, 0.18, g, g + 280, 330)
       chamferBox(x, y0, z, 44, 38, 256 + sink, 7, 0.18, 0x5c968e, MAT_GLASS, 0x9ec4be, 0.88)
@@ -1242,14 +1245,14 @@ export function buildRegionCity(regionId, ground) {
       endBldg()
 
       // Cathay Landmark (212m)
-      const cx = 31972, cz = 30617, cg = gAt(cx, cz)
+      const cx = 32073, cz = 30604, cg = gAt(cx, cz)
       reserve(cx, cz, 70)
       beginBldg(cx, cz, 24, 22, 0.05, cg, cg + 212, 280)
       modernSkyscraper(cx, cg - sink, cz, 46, 212, 40, 0.05, 0x6f97b5, 0x4c5e6e, 1)
       endBldg()
 
       // Farglory Financial Center (208m w/ golden obelisk lotus crown!)
-      const fx = 31715, fz = 30667, fg = gAt(fx, fz), fy0 = fg - sink
+      const fx = 31809, fz = 30715, fg = gAt(fx, fz), fy0 = fg - sink
       reserve(fx, fz, 70)
       beginBldg(fx, fz, 22, 22, 0, fg, fg + 208, 280)
       chamferBox(fx, fy0, fz, 42, 42, 168 + sink, 6, 0, 0x688ca6, MAT_GLASS, 0xc8a862, 0.90)
@@ -1261,7 +1264,7 @@ export function buildRegionCity(regionId, ground) {
 
     // 5. 台北大巨蛋 Taipei Dome (ribbed titanium oval + adjacent office tower) & 国父纪念馆
     {
-      const x = 31357, z = 30379, g = gAt(x, z), y0 = g - sink
+      const x = 31341, z = 30394, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 180)
       beginBldg(x, z, 128, 96, 0.15, g, g + 68, 360)
       prism(x, y0, z, 104, 114, 22 + sink, 32, 0x8aa0b0, MAT_GLASS, 0.15, 0.15, 1.24, 0.92, false)
@@ -1274,8 +1277,17 @@ export function buildRegionCity(regionId, ground) {
       }
       endBldg()
 
+      if(core){
+        // Taipei Arena, separate from the larger dome to the southeast.
+        const a=30389,b=29471,h=gAt(a,b)
+        beginBldg(a,b,73,58,0,h,h+38,230)
+        prism(a,h-sink,b,60,65,22+sink,36,0x72929a,MAT_GLASS,0,0,1.2,.93,false)
+        dome(a,h+21,b,78,60,17,36,6,0xbecbd0,MAT_METAL)
+        endBldg()
+      }
+
       // Sun Yat-sen Memorial Hall (Sweeping golden imperial double-eave roof + perimeter columns!)
-      const sx = 31407, sz = 30645, sg = gAt(sx, sz), sy0 = sg - sink
+      const sx = 31415, sz = 30656, sg = gAt(sx, sz), sy0 = sg - sink
       reserve(sx, sz, 98)
       beginBldg(sx, sz, 46, 42, 0, sg, sg + 44, 220)
       box(sx, sy0, sz, 98, 8 + sink, 90, 0xdcd6c8, MAT_STONE, 0xc2baa8)
@@ -1290,13 +1302,13 @@ export function buildRegionCity(regionId, ground) {
 
     // 6. 中正纪念堂 + 两厅院 + 自由广场五间六柱牌楼 (Liberty Square Grand Ceremonial Complex!)
     {
-      const x = 27530, z = 31243, g = gAt(x, z), y0 = g - sink
-      const yaw = -0.42, ca = C(yaw), sa = S(yaw)
+      const x = 27535, z = 31247, g = gAt(x, z), y0 = g - sink
+      const yaw = 0.493, ca = C(yaw), sa = S(yaw)
       const pt = (ox, oy, oz) => [x + ox * ca - oz * sa, oy, z + ox * sa + oz * ca]
       reserve(x, z, 150)
 
       // Paved white Liberty Square forecourt slab
-      rotBox(27310, gAt(27310, 31065) - 4, 31065, 290, 4.6, 200, yaw, 0xe4e8ee, MAT_STONE, 0xe8ecf2)
+      rotBox(27308, gAt(27308, 31125) - 4, 31125, 305, 4.6, 140, yaw, 0xe4e8ee, MAT_STONE, 0xe8ecf2)
 
       beginBldg(x, z, 46, 46, yaw, g, g + 76, 340)
       // Two-tier white marble ceremonial podium + 3-flight grand stairs w/ central imperial ramp
@@ -1325,7 +1337,7 @@ export function buildRegionCity(regionId, ground) {
 
       // National Theater (国家戏剧院) & National Concert Hall (国家音乐厅)
       // Vermilion 3D perimeter columns + emerald-blue architrave band + sweeping golden-orange double-eave roofs!
-      for (const [hx, hz, doubleEave] of [[27258, 31082, true], [27313, 30955, false]]) {
+      for (const [hx, hz, doubleEave] of [[27174, 31177, true], [27278, 30984, false]]) {
         const hg = gAt(hx, hz), hy0 = hg - sink
         const hpt = (ox, oy, oz) => [hx + ox * ca - oz * sa, oy, hz + ox * sa + oz * ca]
         reserve(hx, hz, 88)
@@ -1352,7 +1364,7 @@ export function buildRegionCity(regionId, ground) {
       }
 
       // Liberty Square 5-Arch White & Sapphire Paifang (自由广场五间六柱牌楼)
-      const ax = 27117, az = 30955, ag = gAt(ax, az), ay0 = ag - sink
+      const ax = 27125, az = 31026, ag = gAt(ax, az), ay0 = ag - sink
       reserve(ax, az, 56)
       beginBldg(ax, az, 9, 35, yaw, ag, ag + 34, 160)
       const pCA = C(yaw + PI / 2), pSA = S(yaw + PI / 2)
@@ -1408,7 +1420,7 @@ export function buildRegionCity(regionId, ground) {
 
     // 8. 总统府 Presidential Office (True hollow "日"-shaped twin-courtyard Renaissance palace!)
     {
-      const x = 26537, z = 30650, g = gAt(x, z), y0 = g - sink, yaw = 0.04
+      const x = 26548, z = 30657, g = gAt(x, z), y0 = g - sink, yaw = 0.04
       const ca = C(yaw), sa = S(yaw)
       const pt = (ox, oy, oz) => [x + ox * ca - oz * sa, oy, z + ox * sa + oz * ca]
       reserve(x, z, 102)
@@ -1444,7 +1456,7 @@ export function buildRegionCity(regionId, ground) {
     // 9. 台北车站商圈 (新光摩天大楼, 台北车站, 台北双星), 台北表演艺术中心 & 板桥百扬大楼
     {
       // Shin Kong Life Tower (244m rose-granite stepped skyscraper)
-      const x = 26880, z = 29958, g = gAt(x, z), y0 = g - sink
+      const x = 26883, z = 29996, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 75)
       beginBldg(x, z, 25, 22, 0.05, g, g + 245, 320)
       box(x, y0, z, 64, 42 + sink, 52, 0xb5867e, MAT_MASONRY, 0x6e5450)
@@ -1454,7 +1466,7 @@ export function buildRegionCity(regionId, ground) {
       endBldg()
 
       // Taipei Main Station (Ground arcade + recessed cream shaft + traditional hipped roof w/ skylight!)
-      const mx = 27051, mz = 29786, mg = gAt(mx, mz), my0 = mg - sink
+      const mx = 27065, mz = 29802, mg = gAt(mx, mz), my0 = mg - sink
       reserve(mx, mz, 115)
       beginBldg(mx, mz, 76, 54, 0.05, mg, mg + 50, 280)
       rotBox(mx, my0, mz, 146, 9 + sink, 102, 0.05, 0x56524d, MAT_STONE, false)
@@ -1464,7 +1476,7 @@ export function buildRegionCity(regionId, ground) {
       endBldg()
 
       // Taipei Twin Towers (360m C1 & 280m D1 — shifted stacked glass cubes + glowing LED ribs!)
-      for (const [tx, tz, th] of [[26690, 29705, 360], [26775, 29718, 280]]) {
+      if(!core)for (const [tx, tz, th] of [[26690, 29705, 360], [26775, 29718, 280]]) {
         const tg = gAt(tx, tz), ty0 = tg - sink
         reserve(tx, tz, 65)
         beginBldg(tx, tz, 24, 22, 0.08, tg, tg + th, 380)
@@ -1572,6 +1584,7 @@ export function buildRegionCity(regionId, ground) {
     const tpCombatPads = [[25130, 24558], [29870, 26220], [24525, 27549], [27853, 28435]]
 
     const tpOccupied = (x, z, rad) => {
+      if(core && inCore(x,z))return true
       const gh = ground(x, z)
       if (gh < 8.0 || gh > 78) return true
       // Exclude real major Taipei urban parks so greenery matches reality!
@@ -1609,7 +1622,7 @@ export function buildRegionCity(regionId, ground) {
     }
 
     // Light Xinyi & Banqiao CBD high-rise accents around real supertalls
-    populateTaipeiZone(30950, 29950, 32750, 32050, 105, 62, 185, 28, 46, 0.88)
+    if(!core)populateTaipeiZone(30950, 29950, 32750, 32050, 105, 62, 185, 28, 46, 0.88)
     populateTaipeiZone(21300, 32850, 22450, 34250, 42, 58, 195, 28, 44, 0.80)
 
     // Real arterial boulevard zoning (11-22F commercial 大樓 along major avenues,
@@ -1660,8 +1673,9 @@ export function buildRegionCity(regionId, ground) {
   // ===========================================================================
   // SPATIAL HASH, COLLISION & 3-STAGE PROGRESSIVE BUILDING DESTRUCTION ENGINE
   // ===========================================================================
-  const baseVerts = new Float32Array(out)
-  const verts = new Float32Array(baseVerts)
+  const {verts,tiles,trees}=core ? appendCore(core,out,ground,beginBldg,endBldg)
+    : {verts:new Float32Array(out)}
+  out.length=0
 
   const CELL = 240
   const grid = new Map()
@@ -1767,6 +1781,8 @@ export function buildRegionCity(regionId, ground) {
 
   function damageBuilding(b, hitPos, power, gpu) {
     if (!b || !b.destructible || b.state === 3) return 'hit'
+    // Copy just the modified building for reset, not the entire city.
+    b.original ??= verts.slice(b.vStart,b.vEnd)
     dirtyBuildings.add(b)
     b.hp = max(0, b.hp - power)
     const ratio = b.hp / b.maxHp
@@ -1872,7 +1888,7 @@ export function buildRegionCity(regionId, ground) {
       b.curTopY = b.topY * (1 - e) + rubbleTop * e
 
       for (let i = b.vStart; i < b.vEnd; i += 12) {
-        const bx = baseVerts[i], by = baseVerts[i + 1], bz = baseVerts[i + 2]
+        const bx = b.original[i - b.vStart], by = b.original[i - b.vStart + 1], bz = b.original[i - b.vStart + 2]
         const relY = max(0, by - b.baseY)
         const hHash = ((i * 2654435761) >>> 24) / 255
         const targetY = by < b.baseY ? by : b.baseY + 2.5 + hHash * min(11, 3.5 + origH * 0.05)
@@ -1881,9 +1897,9 @@ export function buildRegionCity(regionId, ground) {
         verts[i + 1] = by * (1 - e) + targetY * e
         verts[i + 2] = b.z + (bz - b.z) * spread + relY * b.tiltZ * sinCollapse(u)
         // Darken collapsing structure into dusty concrete rubble
-        verts[i + 8] = baseVerts[i + 8] * (1 - 0.58 * u) + 0.22 * (0.58 * u)
-        verts[i + 9] = baseVerts[i + 9] * (1 - 0.58 * u) + 0.20 * (0.58 * u)
-        verts[i + 10] = baseVerts[i + 10] * (1 - 0.58 * u) + 0.18 * (0.58 * u)
+        verts[i + 8] = b.original[i - b.vStart + 8] * (1 - 0.58 * u) + 0.22 * (0.58 * u)
+        verts[i + 9] = b.original[i - b.vStart + 9] * (1 - 0.58 * u) + 0.20 * (0.58 * u)
+        verts[i + 10] = b.original[i - b.vStart + 10] * (1 - 0.58 * u) + 0.18 * (0.58 * u)
         verts[i + 11] = MAT_RUBBLE
       }
       gpu?.updateCitySlice?.(b.vStart, verts.subarray(b.vStart, b.vEnd))
@@ -1912,7 +1928,8 @@ export function buildRegionCity(regionId, ground) {
   function reset(gpu) {
     if (!dirtyBuildings.size && !fires.length && !craters.length) return
     for (const b of dirtyBuildings) {
-      verts.set(baseVerts.subarray(b.vStart, b.vEnd), b.vStart)
+      verts.set(b.original,b.vStart)
+      b.original=null
       b.hp = b.maxHp
       b.curTopY = b.topY
       b.state = 0
@@ -1928,7 +1945,7 @@ export function buildRegionCity(regionId, ground) {
   }
 
   return {
-    verts,
+    verts,tiles,trees,
     buildings,
     fires,
     craters,

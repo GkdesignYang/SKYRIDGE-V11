@@ -1,0 +1,116 @@
+// Taipei GIS subset, ODbL 1.0. Attribution, accuracy and binary layout in TAIPEI.md.
+const X=25344,Z=28416,W=8192,D=4096,demBytes=328*176*2
+export const inCore=(x,z)=>x>=X&&x<X+W&&z>=Z&&z<Z+D
+
+export async function loadCore(){
+ const [response,grid]=await Promise.all([fetch('./taipei-core.bin'),(async()=>{
+   const img=new Image()
+   img.src='taipei-grid.png'
+   await img.decode()
+   if(img.width!==4096||img.height!==2048)throw Error('Taipei grid size')
+   return img
+ })()])
+ if(!response.ok)throw Error('Taipei data '+response.status)
+ const bytes=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+ const data=new DataView(bytes)
+ if(data.getUint32(0)!==0x54504531||data.getUint32(4,true)!==36567)throw Error('Taipei data version')
+ return {data,grid}
+}
+
+// The same samples feed WASM height queries and the WebGL terrain mesh.
+export function applyGround({data},dem){
+ let p=data.byteLength-33303*5-demBytes
+ for(let z=1032;z<1208;z++)for(let x=920;x<1248;x++,p+=2)dem[z*2048+x]=data.getUint16(p,true)
+}
+
+export function appendCore({data},prefix,ground,begin,end){
+ const count=data.getUint32(4,true),verts=new Float32Array(prefix.length+12*data.getUint32(8,true))
+ verts.set(prefix)
+ let p=12,v=prefix.length
+ const u8=()=>data.getUint8(p++),u16=()=>{p+=2;return data.getUint16(p-2,true)}
+ const tiles=[{first:0,n:v/12,always:true}]
+ const x=new Float64Array(256),z=new Float64Array(256),rings=new Uint8Array(256)
+ let nx=0,nz=0,r=0,g=0,b=0,m=0
+ function vertex(a,y,c){
+  verts[v++]=a;verts[v++]=y;verts[v++]=c;verts[v++]=0;verts[v++]=0
+  verts[v++]=nx;verts[v++]=m===.35?1:0;verts[v++]=nz
+  verts[v++]=r;verts[v++]=g;verts[v++]=b;verts[v++]=m
+ }
+ function wall(i,j,lo,hi){
+  const dx=x[j]-x[i],dz=z[j]-z[i],len=Math.hypot(dx,dz)||1
+  nx=dz/len;nz=-dx/len
+  vertex(x[i],lo,z[i]);vertex(x[i],hi,z[i]);vertex(x[j],hi,z[j])
+  vertex(x[i],lo,z[i]);vertex(x[j],hi,z[j]);vertex(x[j],lo,z[j])
+ }
+ function roof(i,j,k,y){
+  nx=nz=0;m=.35
+  vertex(x[i],y,z[i]);vertex(x[k],y,z[k]);vertex(x[j],y,z[j])
+ }
+ let tile=null
+ for(let a=0;a<count;a++){
+  const n=u8(),nr=u8(),indices=u16(),h=u16()/10,flag=u8()
+  const color=[u8()/255,u8()/255,u8()/255],top=[u8()/255,u8()/255,u8()/255]
+  for(let i=0;i<nr;i++)rings[i]=u8()
+  let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity,low=Infinity,high=-Infinity
+  let longest=0,angle=0
+  for(let i=0;i<n;i++){
+   x[i]=X+(u16()-2000)/7;z[i]=Z+(u16()-2000)/7
+   const y=ground(x[i],z[i])
+   low=Math.min(low,y);high=Math.max(high,y)
+   minX=Math.min(x[i],minX);maxX=Math.max(x[i],maxX)
+   minZ=Math.min(z[i],minZ);maxZ=Math.max(z[i],maxZ)
+  }
+  const id=Math.floor((z[0]-Z)/512)*32+Math.floor((x[0]-X)/512)+(h>=56?2000:0)
+  if(!tile||tile.id!==id){
+   tile={id,first:v/12,n:0,x0:minX,x1:maxX,z0:minZ,z1:maxZ,y:0,tall:h>=56}
+   tiles.push(tile)
+  }
+  tile.x0=Math.min(tile.x0,minX);tile.x1=Math.max(tile.x1,maxX)
+  tile.z0=Math.min(tile.z0,minZ);tile.z1=Math.max(tile.z1,maxZ)
+  for(let i=0,j=rings[0]-1;i<rings[0];j=i++){
+   const dx=x[i]-x[j],dz=z[i]-z[j],l=dx*dx+dz*dz
+   if(l>longest){angle=Math.atan2(dz,dx);longest=l}
+  }
+  const c=Math.cos(angle),s=Math.sin(angle)
+  let l=Infinity,t=Infinity,q=-Infinity,f=-Infinity
+  for(let i=0;i<n;i++){
+   const u=c*x[i]+s*z[i],w=c*z[i]-s*x[i]
+   l=Math.min(l,u);q=Math.max(q,u);t=Math.min(t,w);f=Math.max(f,w)
+  }
+  const cx=((l+q)*c-(t+f)*s)/2,cz=((l+q)*s+(t+f)*c)/2
+  const base=ground(cx,cz),y=Math.max(base+h,high+.5)
+  const building=begin(cx,cz,(q-l)/2,(f-t)/2,angle,Math.min(base,low),y,70+h)
+  building.vStart=v
+  const glass=(flag&15)===1&&h>27||h>87
+  r=glass?color[0]*.68:color[0];g=glass?color[1]*.85:color[1];b=color[2];m=glass?.737:.437
+  let start=0
+  for(let k=0;k<nr;k++){
+   const stop=start+rings[k]
+   for(let i=start,j=stop-1;i<stop;j=i++)wall(j,i,low-2,y)
+   start=stop
+  }
+  ;[r,g,b]=top
+  for(let i=0;i<indices;i+=3)roof(u8(),u8(),u8(),y)
+  if(flag&128){
+   const ox=X+(u16()-2000)/7,oz=Z+(u16()-2000)/7,w=u16()/200,d=u16()/200,ang=u16()/100-10,cap=y+u16()/100
+   for(let i=0;i<4;i++){
+    const u=i===0||i===3?-w:w,vv=i<2?-d:d
+    x[i]=ox+u*Math.cos(ang)-vv*Math.sin(ang);z[i]=oz+u*Math.sin(ang)+vv*Math.cos(ang)
+   }
+   m=.38;r*=.83;g*=.83;b*=.83
+   for(let i=0;i<4;i++)wall(i,(i+1)%4,y,cap)
+   roof(0,1,2,cap);roof(0,2,3,cap)
+   building.topY=building.curTopY=cap
+  }
+  tile.y=Math.max(tile.y,building.topY);tile.n=v/12-tile.first
+  end(v)
+ }
+ if(v!==verts.length||data.byteLength-p!==demBytes+33303*5)throw Error('Taipei geometry size')
+ p+=demBytes
+ const trees=new Float32Array(33303*8)
+ for(let i=0;i<trees.length;i+=8){
+  const a=X+u16()/7,c=Z+u16()/7,rad=u8()/20
+  trees.set([a,ground(a,c)-.25,c,rad*2.15,rad*2.75,4+(i/8)%4,.85,2],i)
+ }
+ return {verts,tiles,trees}
+}

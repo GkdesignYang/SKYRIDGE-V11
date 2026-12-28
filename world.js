@@ -1,3 +1,4 @@
+import {loadCore,applyGround} from './taipei-core.js'
 import {turret,guns,station,muzzle,gunMask} from './stations.js'
 import {ordnanceFX} from './fx.js'
 import {precipitation,squall} from './weather.js'
@@ -601,17 +602,23 @@ export async function world(canvas,progress){
     onProgress(reg.loading+'　'+(++done)+' / 3')
     return o
    }
-   const [rLand,rHeights,rRelief]=await Promise.all([loadImg(reg.assets.land),loadImg(reg.assets.heights),loadImg(reg.assets.relief)])
-   pack={land:rLand,heights:rHeights,relief:rRelief}
+   const [rLand,rHeights,rRelief,core]=await Promise.all([
+    loadImg(reg.assets.land),loadImg(reg.assets.heights),loadImg(reg.assets.relief),
+    id===3?loadCore().catch(err=>{console.warn('Taipei GIS unavailable',err);return null}):null
+   ])
+   pack={land:rLand,heights:rHeights,relief:rRelief,core}
    regionCache.set(id,pack)
   }
   onProgress('切换地形与航线')
-  read(pack.land,1);read(pack.heights,2);read(pack.relief,10);e.swells()
+  read(pack.land,1);read(pack.heights,2);read(pack.relief,10)
+  if(pack.core)applyGround(pack.core,new Uint16Array(b,e.buf(2),2048**2))
+  e.swells()
   off.width=off.height=1024;oc.drawImage(pack.land,0,0,1024,1024)
-  if(!cityCache.has(id))cityCache.set(id,buildRegionCity(id,e.height))
+  if(!cityCache.has(id))cityCache.set(id,buildRegionCity(id,e.height,pack.core))
   curCity=cityCache.get(id)||null
   if(gpu){
    gpu.setTerrain(id,new Uint8Array(b,e.buf(1),4096*4096*4),new Uint16Array(b,e.buf(2),2048*2048),new Uint8Array(b,e.buf(10),2048*2048*4))
+   gpu.setBlocks(curCity,pack.core?.grid)
    gpu.setCity(curCity?.verts||null)
   }
   setActiveRegion(id);curRegion=id

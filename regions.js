@@ -166,8 +166,11 @@ export const regions = [
       {name: '台北自由飞行', blurb: '自由探索约 56 × 56 公里真实台北盆地、阳明山与 3D 台北 101 天际线。点击小地图规划航线。', sky: 0, start: [29400, 620, 29800], heading: 125, points: []}
     ],
     landscapes: [
-      {name: '信义101大楼', start: [30250, 295, 31180], heading: 95, sunAngle: -42, sky: 0},
-      {name: '中正纪念堂', start: [26200, 175, 30760], heading: 108, sunAngle: -30, sky: 0},
+      {name: '信义101大楼', start: [30250, 315, 31000], heading: 92, sunAngle: -42, sky: 0},
+      {name: '中正纪念堂', start: [26000, 235, 30445], heading: 118, sunAngle: -30, sky: 0},
+      {name: '车站与新光塔', start: [25510, 285, 29550], heading: 101, sunAngle: -34, sky: 0},
+      {name: '双馆与市府', start: [29500, 270, 28830], heading: 129, sunAngle: 36, sky: 0},
+      {name: '大安森林公园', start: [28260, 355, 32600], heading: 39, sunAngle: -18, sky: 0},
       {name: '圆山大饭店', start: [28350, 190, 27550], heading: 344, sunAngle: -15, sky: 0},
       {name: '松山机场通场', start: [32400, 165, 27580], heading: 277, sunAngle: -35, sky: 0},
       {name: '淡水河口落日', start: [18800, 240, 18200], heading: 315, sunAngle: -88, sky: 1},
