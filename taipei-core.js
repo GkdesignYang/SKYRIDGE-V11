@@ -1,11 +1,13 @@
-// Shared local GIS format. See SHANGHAI.md and TAIPEI.md for ODbL data and accuracy.
+// Shared local GIS format. See BEIJING.md, SHANGHAI.md and TAIPEI.md for ODbL data and accuracy.
 const layouts={
+ 4:{name:'beijing',X:19456,Z:17920,magic:0x424a4331,count:37250,treeCount:48279,scale:4,standaloneDEM:true},
  2:{name:'shanghai',X:12288,Z:22272,i:440,j:810,magic:0x53484131,count:8229,treeCount:13346},
  3:{name:'taipei',X:25344,Z:28416,i:920,j:1032,magic:0x54504531,count:36567,treeCount:33303}
 }
 const W=8192,D=4096,demBytes=328*176*2
 export function inCore(x,z,id=3){
  const {X,Z}=layouts[id]
+ if(id===4)return x>=X&&x<X+15360&&z>=Z&&z<Z+15360
  return x>=X&&x<X+W&&z>=Z&&z<Z+D
 }
 export async function loadCore(id=3){
@@ -14,7 +16,7 @@ export async function loadCore(id=3){
    const img=new Image()
    img.src=prefix+'-grid.png'
    await img.decode()
-   if(img.width!==4096||img.height!==2048)throw Error('City grid size')
+   if(img.width!==4096||img.height!==(id===4?4096:2048))throw Error('City grid size')
    return img
  })()])
  if(!response.ok)throw Error('City data '+response.status)
@@ -25,12 +27,14 @@ export async function loadCore(id=3){
 }
 
 // The same samples feed WASM height queries and the WebGL terrain mesh.
-export function applyGround({data,layout:{i,j,treeCount}},dem){
+export function applyGround({data,layout:{i,j,treeCount,standaloneDEM}},dem){
+ if(standaloneDEM)return
  let p=data.byteLength-treeCount*5-demBytes
  for(let z=j;z<j+176;z++)for(let x=i;x<i+328;x++,p+=2)dem[z*2048+x]=data.getUint16(p,true)
 }
 
-export function appendCore({data,layout:{X,Z,treeCount}},prefix,ground,begin,end){
+export function appendCore({data,layout:{X,Z,treeCount,scale=7,standaloneDEM}},prefix,ground,begin,end){
+ const offset=standaloneDEM?0:demBytes
  const count=data.getUint32(4,true),verts=new Float32Array(prefix.length+12*data.getUint32(8,true))
  verts.set(prefix)
  let p=12,v=prefix.length
@@ -61,7 +65,7 @@ export function appendCore({data,layout:{X,Z,treeCount}},prefix,ground,begin,end
   let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity,low=Infinity,high=-Infinity
   let longest=0,angle=0
   for(let i=0;i<n;i++){
-   x[i]=X+(u16()-2000)/7;z[i]=Z+(u16()-2000)/7
+   x[i]=X+(u16()-2000)/scale;z[i]=Z+(u16()-2000)/scale
    const y=ground(x[i],z[i])
    low=Math.min(low,y);high=Math.max(high,y)
    minX=Math.min(x[i],minX);maxX=Math.max(x[i],maxX)
@@ -99,24 +103,39 @@ export function appendCore({data,layout:{X,Z,treeCount}},prefix,ground,begin,end
   ;[r,g,b]=top
   for(let i=0;i<indices;i+=3)roof(u8(),u8(),u8(),y)
   if(flag&128){
-   const ox=X+(u16()-2000)/7,oz=Z+(u16()-2000)/7,w=u16()/200,d=u16()/200,ang=u16()/100-10,cap=y+u16()/100
+   const ox=X+(u16()-2000)/scale,oz=Z+(u16()-2000)/scale,w=u16()/200,d=u16()/200,ang=u16()/100-10,cap=y+u16()/100
    for(let i=0;i<4;i++){
     const u=i===0||i===3?-w:w,vv=i<2?-d:d
     x[i]=ox+u*Math.cos(ang)-vv*Math.sin(ang);z[i]=oz+u*Math.sin(ang)+vv*Math.cos(ang)
    }
+   if((flag&15)===3){
+    // Palace courtyards carry a hipped roof aligned with the local grid.
+    const ridge=i=>[ox+(x[i]-ox)*(w>d?.64:.09),oz+(z[i]-oz)*(d>w?.64:.09)]
+    const peak=[0,1,2,3].map(ridge)
+    m=.38
+    for(let i=0;i<4;i++){
+     const j=(i+1)%4,[a1,b1]=peak[i],[a2,b2]=peak[j]
+     const dx=x[j]-x[i],dz=z[j]-z[i],len=Math.hypot(dx,dz)||1
+     nx=dz/len;nz=-dx/len
+     vertex(x[i],y,z[i]);vertex(a1,cap,b1);vertex(a2,cap,b2)
+     vertex(x[i],y,z[i]);vertex(a2,cap,b2);vertex(x[j],y,z[j])
+    }
+    for(let i=0;i<4;i++)[x[i],z[i]]=peak[i]
+   }else{
    m=.38;r*=.83;g*=.83;b*=.83
    for(let i=0;i<4;i++)wall(i,(i+1)%4,y,cap)
+   }
    roof(0,1,2,cap);roof(0,2,3,cap)
    building.topY=building.curTopY=cap
   }
   tile.y=Math.max(tile.y,building.topY);tile.n=v/12-tile.first
   end(v)
  }
- if(v!==verts.length||data.byteLength-p!==demBytes+treeCount*5)throw Error('City geometry size')
- p+=demBytes
+ if(v!==verts.length||data.byteLength-p!==offset+treeCount*5)throw Error('City geometry size')
+ p+=offset
  const trees=new Float32Array(treeCount*8)
  for(let i=0;i<trees.length;i+=8){
-  const a=X+u16()/7,c=Z+u16()/7,rad=u8()/20
+  const a=X+u16()/scale,c=Z+u16()/scale,rad=u8()/20
   trees.set([a,ground(a,c)-.25,c,rad*2.15,rad*2.75,4+(i/8)%4,.85,2],i)
  }
  return {verts,tiles,trees}

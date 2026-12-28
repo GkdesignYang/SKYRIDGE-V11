@@ -1,3 +1,4 @@
+import {buildBeijing} from './beijing.js'
 import {buildRiverfront} from './shanghai-river.js'
 import {appendCore,inCore} from './taipei-core.js'
 // High-detail 3D cities for Shanghai (Region 2) & Taipei (Region 3):
@@ -27,7 +28,7 @@ const MAT_EMIT_GREEN = -1.85
 const MAT_EMIT_RED = -2.5
 
 export function buildRegionCity(regionId, ground, core=null) {
-  if (regionId !== 2 && regionId !== 3) return null
+  if (regionId !== 2 && regionId !== 3 && regionId !== 4) return null
 
   const out = []
   const buildings = []
@@ -315,6 +316,7 @@ export function buildRegionCity(regionId, ground, core=null) {
   const exclusions = []
   const reserve = (x, z, r) => exclusions.push([x, z, r])
 
+  if(regionId===4)buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,palaceRoof,taperedBox,loftRings,chamferBox,quad,tri,beacon,neoclassicalBldg,modernSkyscraper})
   let seed = regionId === 2 ? 20261226 : 20261010
   const rand = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296)
   const pick = arr => arr[floor(rand() * arr.length)]
@@ -1714,6 +1716,24 @@ export function buildRegionCity(regionId, ground, core=null) {
   // ===========================================================================
   const {verts,tiles,trees}=core ? appendCore(core,out,ground,beginBldg,endBldg)
     : {verts:new Float32Array(out)}
+  // The software renderer needs the full custom vertex count. Split only GPU draws.
+  if(regionId===4&&tiles){
+    const fixed=tiles[0]
+    let tile
+    for(const b of buildings){
+      if(b.vStart>=fixed.n*12)break
+      if(!b.deck)continue
+      const r=hypot(b.hw,b.hd)+2
+      if(!tile||abs(tile.cx-b.x)>950||abs(tile.cz-b.z)>950){
+        if(!tile)fixed.drawN=b.vStart/12
+        tile={first:b.vStart/12,n:0,cx:b.x,cz:b.z,x0:b.x,x1:b.x,z0:b.z,z1:b.z,y:0,tall:false}
+        tiles.push(tile)
+      }
+      tile.x0=min(tile.x0,b.x-r);tile.x1=max(tile.x1,b.x+r)
+      tile.z0=min(tile.z0,b.z-r);tile.z1=max(tile.z1,b.z+r)
+      tile.y=max(tile.y,b.topY);tile.n=(b.vEnd/12)-tile.first
+    }
+  }
   out.length=0
 
   const CELL = 240

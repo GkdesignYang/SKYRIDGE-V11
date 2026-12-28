@@ -32,6 +32,8 @@ const taipeiStrip = -82.81 * D
 const taipeiAxes = axes(taipeiStrip)
 const runTaipei = (d, y = 2.3, x = 0) => place(taipeiField, taipeiAxes, x, y, d)
 
+const bjField=[41114,34.24,8087],bjStrip=-6.83*D,bjAxes=axes(bjStrip)
+const runBJ=(d,y=2.3)=>place(bjField,bjAxes,0,y,d)
 export const regions = [
   {
     id: 0,
@@ -186,6 +188,33 @@ export const regions = [
       pads: [[25130, 24558], [29870, 26220], [24525, 27549], [27853, 28435], [20563, 19584]],
       airOrigin: [25400, 22600]
     }
+  },
+  {
+    id:4,key:'beijing',name:'中国 · 北京',shortName:'北京',loading:'正在载入北京空域',
+    airportLabel:'首都机场',hasStory:false,assets:{land:'beijing-alps.jpg',heights:'beijing-height.png',relief:'beijing-relief.jpg'},
+    field:bjField,strip:bjStrip,fieldAxes:bjAxes,deckY:36.55,hangarPos:[30080,360,28370],
+    missions:[
+      {name:'长安街向东',blurb:'从复兴门上空沿长安街向东，经天安门、建国门和国贸桥，转向奥林匹克公园。',sky:0,start:[21000,360,28370],heading:88,points:[[24020,320,28260],[25758,290,28236],[29045,310,28160],[31225,345,28170],[33570,620,28150],[33000,710,23050],[25600,540,18900]]},
+      {name:'中轴线巡游',blurb:'从天坛向北，穿过前门、故宫和景山，飞向鸟巢与水立方。',sky:1,start:[27200,450,33050],heading:349,points:[[27085,365,30955],[25790,340,29190],[25748,280,27951],[25700,295,26680],[25530,380,23800],[25430,340,18800],[25280,570,15800]]},
+      {name:'首都机场起飞',blurb:'从首都机场西跑道向北起飞，转向西山。',sky:0,start:runBJ(1120),heading:-6.83,points:[runBJ(-1690,255),[33500,920,4300],[13200,1300,6740],[6200,1420,16900]]},
+      {name:'首都机场着陆',blurb:'从北侧进近首都机场 18R 跑道。',sky:0,start:runBJ(-2770,134),heading:173.17,points:[runBJ(-760,2)]},
+      {name:'北京自由飞行',blurb:'探索国贸、老城、奥林匹克公园与西山。在小地图上规划航线。',sky:0,start:[29880,410,28550],heading:74,points:[]}
+    ],
+    landscapes:[
+      {name:'国贸与中国尊',start:[29750,320,28215],heading:83,sunAngle:-38,sky:0},
+      {name:'故宫中轴线',start:[25790,209,28800],heading:357,sunAngle:-27,sky:0},
+      {name:'天坛祈年殿',start:[27090,166,31860],heading:359,sunAngle:-32,sky:0},
+      {name:'鸟巢与水立方',start:[26000,232,19900],heading:335,sunAngle:-32,sky:0},
+      {name:'国贸桥低空',start:[29820,181,28170],heading:90,sunAngle:-25,sky:0},
+      {name:'北海与景山',start:[23850,240,26430],heading:92,sunAngle:-53,sky:0},
+      {name:'国家大剧院',start:[24050,177,28650],heading:86,sunAngle:-42,sky:0},
+      {name:'三元桥',start:[29500,260,21800],heading:130,sunAngle:30,sky:0},
+      {name:'颐和园昆明湖',start:[15740,190,19630],heading:342,sunAngle:-32,sky:0},
+      {name:'中央电视塔',start:[16530,356,27460],heading:77,sunAngle:-45,sky:0},
+      {name:'西山远眺',start:[4280,1220,21200],heading:106,sunAngle:-25,sky:0},
+      {name:'东三环夜景',start:[32280,480,29410],heading:332,sunAngle:86,sky:1}
+    ],
+    battle:{center:[38500,33800],start:[38500,1200,29300],startAc130:[38500,1200,29900],pads:[[37200,33500],[40000,34600],[39000,33000],[36700,35100],[40500,32600]],airOrigin:[38500,31100]}
   }
 ]
 

@@ -596,6 +596,8 @@ export async function world(canvas,progress){
  async function setRegion(id,onProgress=()=>{}){
   if(id===curRegion)return
   const reg=getRegion(id)
+  // Avoid retaining multiple decoded city textures and hundred-MB meshes.
+  for(const key of regionCache.keys())if(key!==0&&key!==id)regionCache.delete(key)
   let pack=regionCache.get(id)
   if(!pack){
    let done=0
@@ -606,7 +608,7 @@ export async function world(canvas,progress){
    }
    const [rLand,rHeights,rRelief,core]=await Promise.all([
     loadImg(reg.assets.land),loadImg(reg.assets.heights),loadImg(reg.assets.relief),
-    (id===2||id===3)?loadCore(id).catch(err=>{console.warn('City GIS unavailable',err);return null}):null
+    (id>=2)?loadCore(id).catch(err=>{console.warn('City GIS unavailable',err);return null}):null
    ])
    pack={land:rLand,heights:rHeights,relief:rRelief,core}
    regionCache.set(id,pack)
@@ -616,6 +618,7 @@ export async function world(canvas,progress){
   if(pack.core)applyGround(pack.core,new Uint16Array(b,e.buf(2),2048**2))
   e.swells()
   off.width=off.height=1024;oc.drawImage(pack.land,0,0,1024,1024)
+  if(!cityCache.has(id)){cityCache.clear();curCity=null}
   if(!cityCache.has(id))cityCache.set(id,buildRegionCity(id,e.height,pack.core))
   curCity=cityCache.get(id)||null
   if(gpu){

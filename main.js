@@ -148,7 +148,7 @@ async function switchRegion(nextId,missionId=0,spot=-1,reopenPanel=''){
   setText('locName',reg.name)
   reset(missionId,s.craft,spot)
   dirty=true;refresh()
-  toast((nextId===2||nextId===3)?(!w.fast()?reg.shortName+' · 兼容模式，近景建筑已开启':w.cityOps.active?.tiles?reg.shortName+' · 核心区实景轮廓已载入':reg.shortName+' · 精细数据未载入，使用基础街区'):'已切换至 · '+reg.name,3000)
+  toast((nextId>=2)?(!w.fast()?reg.shortName+' · 兼容模式，近景建筑已开启':w.cityOps.active?.tiles?reg.shortName+' · 核心区实景轮廓已载入':reg.shortName+' · 精细数据未载入，使用基础街区'):'已切换至 · '+reg.name,3000)
   if(reopenPanel)show(reopenPanel,previous)
  }catch(err){
   console.error(err);toast('地区载入失败，请检查文件完整性并刷新',3500)
@@ -205,6 +205,7 @@ function show(id,back=''){
  if(id==='mission'){
   const reg=regions[region]
   html=seg('飞行地区','region',regions.map(r=>r.shortName),region)+
+   (region===4?'<p style="font-size:11px;line-height:1.5">北京 · © OpenStreetMap contributors · SRTM · Sentinel-2 cloudless 2020 © EOX · 含估算楼高与桥面标高 · <a style="color:inherit" target="_blank" rel="noopener" href="https://github.com/gkdesignyang/SKYRIDGE-V11/blob/main/BEIJING.md">数据与许可 ↗</a></p>':'')+
    (region===2?'<p style="font-size:11px;line-height:1.55">上海核心区 · © OpenStreetMap contributors · 部分楼高为估算值 · <a style="color:inherit" target="_blank" rel="noopener" href="https://github.com/gkdesignyang/SKYRIDGE-V11/blob/main/SHANGHAI.md">数据与许可 ↗</a></p>':'')+
    (region===3?'<p style="font-size:11px;line-height:1.55">© OpenStreetMap contributors · Overture Maps Foundation · 臺北市政府 · Terrain Tiles<br>核心区部分楼高为估算值 · <a style="color:inherit" target="_blank" rel="noopener" href="https://github.com/gkdesignyang/SKYRIDGE-V11/blob/main/TAIPEI.md">数据来源与许可 ↗</a></p>':'')+
    btn('sortie','战斗任务　/　'+types[s.craft],'secondary')+
@@ -230,7 +231,7 @@ function show(id,back=''){
    seg('操控模式','mode',['辅助','进阶'],s.mode)+'<p>'+(s.mode?'保留姿态惯性，松手后需要主动回正。':'松手后机翼自动回正，适合初次体验。')+'</p>'+
    seg('天气','sky',skies,s.sky)+'<p>按 Y 循环切换天气。雪天按 I 除冰，雷暴会出现闪光。</p>'+seg('画质','quality',['自适应','流畅','高清'],quality)+seg('视角','cam',['追尾','座舱','平视','侧后'],s.cam)+
    '<div class="toolrow">'+btn('photo','摄影模式')+btn('help','操作指南','','help')+btn('map','航线地图','','map')+'</div>'+
-   '<details><summary>关于云脊与素材来源</summary><p>SKYRIDGE · 原创单人飞行游戏。支持新西兰米尔福德峡湾、日本东京湾、中国上海与中国台北四空域切换。简化飞行模型、任务、仪表与跑道仅为娱乐设计，不可用于真实飞行。地貌高度与机场附近地形经游戏化调整，天气在本机模拟。</p><p>地形数据来自 <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS Terrain Tiles</a>，源数据含 NASA / USGS SRTM、GMTED2010 等，详见 <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">数据署名</a>。东京湾、上海与台北卫星影像来自 Esri World Imagery。天空来自 <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky" target="_blank" rel="noopener">Poly Haven · Kloofendal 48d Partly Cloudy</a>。地表材质来自 Poly Haven 的 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_rocks_02">Aerial Rocks 02</a>、<a target="_blank" rel="noopener" href="https://polyhaven.com/a/leafy_grass">Leafy Grass</a> 和 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_ground_rock">Aerial Ground Rock</a>，以上纹理均为 CC0。</p></details>'+btn('back','完成','primary')
+   '<details><summary>关于云脊与素材来源</summary><p>SKYRIDGE · 原创单人飞行游戏。支持新西兰米尔福德峡湾、日本东京湾、中国上海、中国台北与中国北京五空域切换。简化飞行模型、任务、仪表与跑道仅为娱乐设计，不可用于真实飞行。地貌高度与机场附近地形经游戏化调整，天气在本机模拟。</p><p>地形数据来自 <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen / AWS Terrain Tiles</a>，源数据含 NASA / USGS SRTM、GMTED2010 等，详见 <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">数据署名</a>。东京湾、上海与台北卫星影像来自 Esri World Imagery。天空来自 <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky" target="_blank" rel="noopener">Poly Haven · Kloofendal 48d Partly Cloudy</a>。地表材质来自 Poly Haven 的 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_rocks_02">Aerial Rocks 02</a>、<a target="_blank" rel="noopener" href="https://polyhaven.com/a/leafy_grass">Leafy Grass</a> 和 <a target="_blank" rel="noopener" href="https://polyhaven.com/a/aerial_ground_rock">Aerial Ground Rock</a>，以上纹理均为 CC0。</p></details>'+btn('back','完成','primary')
  }
  if(id==='map'){
   menuMap=s.points.slice(s.index)
@@ -534,7 +535,12 @@ function tick(now){
 }
 async function boot(){
  try{
-  w=await world(scene,v=>setText('loading',v));reset(0);tick(performance.now());el('load').hidden=true
+  w=await world(scene,v=>setText('loading',v))
+  if(new URLSearchParams(location.search).get('city')==='beijing'){
+   await switchRegion(4,4,0)
+   if(region!==4)reset(0)
+  }else reset(0)
+  tick(performance.now());el('load').hidden=true
  }catch(error){console.error(error);setText('loading',error.message==='SKYRIDGE V10 asset mismatch'?'文件版本不一致，请完整更新 V10 并强制刷新':'加载失败，请检查网络并刷新页面');el('load').onclick=()=>location.reload()}
 }
 boot()

@@ -71,7 +71,7 @@ void main(){
   if(kind==3){
    vec3 base=root.xyz-eye;
    if(cityDetail==1){
-    vec2 at=(root.xz-(region==2?vec2(12288.,22272.):vec2(25344.,28416.)))/vec2(8192.,4096.);
+    vec2 at=(root.xz-(region==4?vec2(19456.,17920.):region==2?vec2(12288.,22272.):vec2(25344.,28416.)))/(region==4?vec2(15360.):vec2(8192.,4096.));
     if(info.w>1.){
      if(dot(base,base)>6250000.){gl_Position=vec4(2.,2.,2.,1.);return;}
     }else if(all(greaterThanEqual(at,vec2(0.)))&&all(lessThan(at,vec2(1.)))){
@@ -546,15 +546,35 @@ void main(){
     float ao=(.72-((1.-ny)*.36+cover*.08)*.42)*(1.-storm*.18);
     vec3 skyAmb=mix(vec3(.28,.40,.62),vec3(.36,.28,.29),dusk*.65)*ao;
     vec3 sunCol=mix(vec3(1.52,1.38,1.12),vec3(2.05,.82,.36),dusk)*light;
-    // Two-metre GIS mask: pavement class, street canopy and building height.
-    vec2 atlas=(q-(region==2?vec2(12288.,22272.):vec2(25344.,28416.)))/vec2(8192.,4096.);
+    if(region==4){
+     // Stone paving and the inner-city axis follow the local street rotation.
+     vec2 u=q-vec2(25757.,28141.);
+     vec2 p=vec2(u.x-.041*u.y,u.y+.041*u.x);
+     bool square=p.y>146.&&p.y<829.&&abs(p.x)<162.;
+     bool walk=p.y<97.&&p.y> -520.&&abs(p.x)<50.;
+     bool courts=p.y< -590.&&p.y> -1475.&&abs(p.x)<93.;
+     if(square||walk||courts){
+      vec2 grid=abs(fract(p/6.)-.5);
+      float line=smoothstep(.46,.5,max(grid.x,grid.y))*(1.-smoothstep(320.,1300.,d));
+      vec3 paving=courts?vec3(.56,.51,.44):vec3(.72,.68,.61);
+      albedo=mix(albedo,toLin(paving)*(.97-line*.23),.84);
+     }
+     if(abs(p.x)<220.&&abs(p.y-60.)<9.)albedo=toLin(vec3(.11,.31,.32));
+    }
+    // Local GIS mask: pavement class, street canopy and building height.
+    vec2 atlas=(q-(region==4?vec2(19456.,17920.):region==2?vec2(12288.,22272.):vec2(25344.,28416.)))/(region==4?vec2(15360.):vec2(8192.,4096.));
     if(cityDetail==1&&all(greaterThanEqual(atlas,vec2(0.)))&&all(lessThan(atlas,vec2(1.)))){
      vec3 layers=texture(cityGrid,atlas).rgb;
      float fade=smoothstep(0.,.009,min(min(atlas.x,atlas.y),min(1.-atlas.x,1.-atlas.y)));
      vec3 pavement=mix(vec3(.52,.51,.49),vec3(.245,.26,.283),smoothstep(.48,.76,layers.r));
      albedo=mix(albedo,toLin(pavement),fade*.84*smoothstep(.08,.31,layers.r));
      albedo=mix(albedo,toLin(vec3(.19,.31,.195)),fade*.88*layers.g);
-     vec2 stepUV=sun.xz/vec2(8192.,4096.);
+     if(region==4&&layers.g>.56){
+      float ripple=texture(wave,q/120.+tm*vec2(.018,-.009)).r;
+      vec3 pond=mix(vec3(.09,.27,.28),vec3(.36,.51,.54),.55*ripple+.38*(1.-abs(ray.y)));
+      albedo=mix(albedo,toLin(pond),fade*smoothstep(.56,.89,layers.g));
+     }
+     vec2 stepUV=sun.xz/(region==4?vec2(15360.):vec2(8192.,4096.));
      float occ=0.;
      for(int j=0;j<7;j++){
       float m=3.5*exp2(float(j)*.84);
@@ -736,9 +756,20 @@ void main(){
       baseCol=mix(baseCol*.52,baseCol*(.78+.22*room),pane);
       metal=mix(.42,.82,pane);
       rough=mix(.54,.14,pane);
+      if(region==4){
+       vec2 pos=wp.xz-vec2(31620.,27674.);
+       float banding=1.-smoothstep(.023,.023+fwidth(gUV.y),abs(fUV.y-.04));
+       float spandrel=1.-smoothstep(.025,.025+fwidth(gUV.x),abs(fUV.x-.5));
+       float fin=clamp(banding*.45+spandrel*.55,0.,1.)*winFade;
+       bool zun=max(abs(pos.x),abs(pos.y))<42.;
+       baseCol*=zun?vec3(1.48,1.38,1.27):vec3(1.17,1.12,1.08);
+       baseCol=mix(baseCol,vec3(.58,.63,.67),fin*(zun?.9:.52));
+       metal*=.82;
+       archEmit=vec3(.013,.023,.032)*(.5+pane)*strength;
+      }
       float litWin=smoothstep(.60,.94,room)*pane;
       vec3 winCol=mix(vec3(1.12,.82,.46),vec3(.78,.88,1.08),step(.64,fract(room*7.13)));
-      archEmit=winCol*litWin*(.05+dusk*.78+storm*.30)*winFade;
+      archEmit+=winCol*litWin*(.05+dusk*.78+storm*.30)*winFade;
      }else{
       baseCol=mix(baseCol,baseCol*vec3(.30,.36,.44),pane*.78);
       metal=mix(.06,.68,pane);
@@ -1286,7 +1317,7 @@ export function accelerate(main,engine,groups){
     g.uniform3f(L.origin,0,0,0)
     g.uniformMatrix3fv(L.model,false,identityMat3)
     if(tiles){
-     for(const tile of tiles)if(visible(tile,eye,ca,w,h,focus))g.drawArrays(g.TRIANGLES,tile.first,tile.n)
+     for(const tile of tiles)if(visible(tile,eye,ca,w,h,focus))g.drawArrays(g.TRIANGLES,tile.first,tile.drawN??tile.n)
     }else g.drawArrays(g.TRIANGLES,0,cityVerts)
    }
    g.bindVertexArray(vao)

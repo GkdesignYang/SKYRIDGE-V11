@@ -1,6 +1,12 @@
-# SKYRIDGE 云脊 V11.2 上海核心区
+# SKYRIDGE 云脊 V11.3 北京空域
 
 包含七款高精度机型、3D 座舱内构、WebGL 2 HDR PBR 渲染、体积云、实时爆炸光影与全部战斗任务。纯静态 HTML、JavaScript、WebAssembly 与离线资源打包，无需构建、安装依赖或配置 API，解压上传至 GitHub Pages 后即可在 **Windows、macOS、Linux、iOS、Android** 各平台浏览器直接游玩。
+
+## V11.3 北京城市更新
+
+[进入北京](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing) · [数据来源、精度与许可](BEIJING.md)
+
+新增长安街、中轴线、首都机场起降与 12 个观景起点。北京使用 SRTM 高程、37,250 条地图建筑轮廓及分层立交。普通楼高和桥面标高为估算值。© OpenStreetMap contributors。北京影像为 Sentinel-2 cloudless 2020 © EOX，含修改后的 Copernicus Sentinel 数据，限非商业用途，CC BY-NC-SA 4.0。
 
 ## V11.2 上海城市更新
 
