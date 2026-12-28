@@ -1,3 +1,4 @@
+import {expandBeijing} from './beijing-expansion.js'
 import {carriageways} from './beijing-roads.js'
 
 // Beijing, local east/south metres. See BEIJING.md for the projection and data limits.
@@ -266,6 +267,7 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
   for(const j of [-1,1])for(const h of [19,35])rotBox(x+j*41,y+h,z,12,4,54,-.08,ivory)
  })
  buildDecks()
+ expandBeijing({beginBldg,endBldg,gAt,rotBox,prism,beam,dome,quad,tri})
  function buildDecks(){
   for(const [width,line] of carriageways){
    let gap=14

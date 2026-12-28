@@ -212,7 +212,12 @@ export const regions = [
       {name:'颐和园昆明湖',start:[15740,190,19630],heading:342,sunAngle:-32,sky:0},
       {name:'中央电视塔',start:[16530,356,27460],heading:77,sunAngle:-45,sky:0},
       {name:'西山远眺',start:[4280,1220,21200],heading:106,sunAngle:-25,sky:0},
-      {name:'东三环夜景',start:[32280,480,29410],heading:332,sunAngle:86,sky:1}
+      {name:'东三环夜景',start:[32280,480,29410],heading:332,sunAngle:86,sky:1},
+      {name:'西四环世纪城',key:'century',start:[16080,249,23780],heading:19,sunAngle:-29,sky:0},
+      {name:'双井百环家园',key:'baihuan',start:[31720,230,31050],heading:348,sunAngle:-42,sky:0},
+      {name:'世贸天阶',key:'place',start:[30680,185,27800],heading:332,sunAngle:-62,sky:0},
+      {name:'首都机场 T2',key:'t2',start:[41480,236,9650],heading:59,sunAngle:-30,sky:0},
+      {name:'首都机场 T3',key:'t3',start:[44440,269,13050],heading:353,sunAngle:-29,sky:0}
     ],
     battle:{center:[38500,33800],start:[38500,1200,29300],startAc130:[38500,1200,29900],pads:[[37200,33500],[40000,34600],[39000,33000],[36700,35100],[40500,32600]],airOrigin:[38500,31100]}
   }

@@ -537,7 +537,8 @@ async function boot(){
  try{
   w=await world(scene,v=>setText('loading',v))
   if(new URLSearchParams(location.search).get('city')==='beijing'){
-   await switchRegion(4,4,0)
+   const spot=new URLSearchParams(location.search).get('spot')
+   await switchRegion(4,4,Math.max(0,regions[4].landscapes.findIndex(m=>m.key===spot)))
    if(region!==4)reset(0)
   }else reset(0)
   tick(performance.now());el('load').hidden=true
