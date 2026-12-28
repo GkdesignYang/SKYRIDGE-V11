@@ -215,7 +215,7 @@ export const regions = [
       {name:'东三环夜景',start:[32280,480,29410],heading:332,sunAngle:86,sky:1},
       {name:'西四环世纪城',key:'century',start:[16080,249,23780],heading:19,sunAngle:-29,sky:0},
       {name:'双井百环家园',key:'baihuan',start:[31720,230,31050],heading:348,sunAngle:-42,sky:0},
-      {name:'世贸天阶',key:'place',start:[30680,185,27800],heading:332,sunAngle:-62,sky:0},
+      {name:'世贸天阶',key:'place',start:[29980,180,27261],heading:91,sunAngle:-62,sky:0},
       {name:'首都机场 T2',key:'t2',start:[41480,236,9650],heading:59,sunAngle:-30,sky:0},
       {name:'首都机场 T3',key:'t3',start:[44440,269,13050],heading:353,sunAngle:-29,sky:0}
     ],
