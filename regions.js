@@ -126,11 +126,14 @@ export const regions = [
       {name: '东海台风', blurb: '顶风穿越东海台风雷雨带，经横沙岛、浦东海岸与黄浦江返回上海市中心。', sky: 2, start: route(1820, 480, 1120), heading: 232, points: [route(1680, 860, 1040), route(1420, 1180, 960), route(980, 1060, 860), [16900, 740, 24400], route(680, 420, 620)]},
       {name: '浦东冷舱起飞', blurb: '在浦东机场 34R 跑道完成冷舱启动，离地后沿长江口北向爬升。', sky: 0, start: runShanghai(1120), heading: -16.6, points: [runShanghai(-1690, 230), route(1320, 960, 820)]},
       {name: '浦东黄昏着陆', blurb: '沿浦东 16L 跑道中心线在落日余晖中进场，轻柔接地并刹停。', sky: 1, start: runShanghai(-2770, 134), heading: 163.4, points: [runShanghai(-760, 2)]},
-      {name: '上海自由飞行', blurb: '自由探索约 56 × 56 公里真实上海卫星地貌与 3D 外滩租界区/陆家嘴天际线。点击小地图规划航线。', sky: 0, start: [15200, 520, 22900], heading: 152, points: []}
+      {name: '上海自由飞行', blurb: '沿苏州河飞向外滩，再转向东方明珠与陆家嘴三件套。核心区按地图轮廓建模，多数楼高为估算值。点击小地图规划航线。', sky: 0, start: [15200, 520, 22900], heading: 152, points: []}
     ],
     landscapes: [
-      {name: '陆家嘴三件套', start: [15280, 285, 24250], heading: 84, sunAngle: -45, sky: 0},
-      {name: '外滩租界区', start: [15800, 185, 25050], heading: 352, sunAngle: -105, sky: 0},
+      {name: '陆家嘴三件套', start: [15140, 338, 23930], heading: 98, sunAngle: -45, sky: 0},
+      {name: '外滩租界区', start: [16370, 190, 24990], heading: 334, sunAngle: -105, sky: 0},
+      {name: '苏州河口', start: [14450, 178, 23325], heading: 92, sunAngle: -24, sky: 0},
+      {name: '人民广场', start: [12600, 300, 25350], heading: 76, sunAngle: -42, sky: 0},
+      {name: '北外滩夜航', start: [18120, 360, 23380], heading: 254, sunAngle: 66, sky: 1},
       {name: '浦东机场通场', start: route(1720, 1410, 165), heading: 344, sunAngle: -35, sky: 0},
       {name: '吴淞口长江', start: route(740, 310, 210), heading: 112, sunAngle: 20, sky: 3},
       {name: '长兴岛海湾', start: route(1280, 450, 260), heading: 80, sunAngle: 15, sky: 0},

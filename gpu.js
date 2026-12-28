@@ -71,7 +71,7 @@ void main(){
   if(kind==3){
    vec3 base=root.xyz-eye;
    if(cityDetail==1){
-    vec2 at=(root.xz-vec2(25344.,28416.))/vec2(8192.,4096.);
+    vec2 at=(root.xz-(region==2?vec2(12288.,22272.):vec2(25344.,28416.)))/vec2(8192.,4096.);
     if(info.w>1.){
      if(dot(base,base)>6250000.){gl_Position=vec4(2.,2.,2.,1.);return;}
     }else if(all(greaterThanEqual(at,vec2(0.)))&&all(lessThan(at,vec2(1.)))){
@@ -547,7 +547,7 @@ void main(){
     vec3 skyAmb=mix(vec3(.28,.40,.62),vec3(.36,.28,.29),dusk*.65)*ao;
     vec3 sunCol=mix(vec3(1.52,1.38,1.12),vec3(2.05,.82,.36),dusk)*light;
     // Two-metre GIS mask: pavement class, street canopy and building height.
-    vec2 atlas=(q-vec2(25344.,28416.))/vec2(8192.,4096.);
+    vec2 atlas=(q-(region==2?vec2(12288.,22272.):vec2(25344.,28416.)))/vec2(8192.,4096.);
     if(cityDetail==1&&all(greaterThanEqual(atlas,vec2(0.)))&&all(lessThan(atlas,vec2(1.)))){
      vec3 layers=texture(cityGrid,atlas).rgb;
      float fade=smoothstep(0.,.009,min(min(atlas.x,atlas.y),min(1.-atlas.x,1.-atlas.y)));
@@ -705,17 +705,27 @@ void main(){
     float rough=clamp(.58-.36*polish-.20*rainFilm,.11,.80);
     // Procedural PBR architectural curtain-wall / masonry window facade shader (Shanghai 3D skyline)
     bool glassWall=abs(surface.w-.737)<.002;
-    bool masonryWall=abs(surface.w-.437)<.002;
+    bool stoneBund=region==2&&abs(surface.w-.447)<.002;
+    bool masonryWall=abs(surface.w-.437)<.002||stoneBund;
     vec3 archEmit=vec3(0.);
     if((glassWall||masonryWall)&&abs(N.y)<.45){
      vec3 wp=eye+delta;
      float wx=dot(wp.xz,normalize(vec2(N.z,-N.x)));
      vec2 cellSz=glassWall?vec2(3.6,3.9):vec2(3.8,3.4);
+     if(stoneBund)cellSz=vec2(3.25,4.25);
      vec2 gUV=vec2(wx,wp.y)/cellSz;
      vec2 cell=floor(gUV),fUV=fract(gUV);
      vec2 pad=glassWall?vec2(.08,.11):vec2(.22,.24);
      vec2 wM=smoothstep(pad,pad+.05,fUV)*(1.-smoothstep(1.-pad-.05,1.-pad,fUV));
      float pane=wM.x*wM.y;
+     if(stoneBund){
+      vec2 aa=max(fwidth(gUV),vec2(.002));
+      float nearV=1.-smoothstep(.24,.72,max(aa.x,aa.y));
+      float course=1.-smoothstep(.024,.024+aa.y,min(fUV.y,1.-fUV.y));
+      float pier=1.-smoothstep(.08,.08+aa.x,min(fUV.x,1.-fUV.x));
+      baseCol*=1.+nearV*(.14*pier-.25*course);
+      pane*=1.-nearV*smoothstep(.245,.245+aa.x,length(vec2(fUV.x-.5,max(0.,fUV.y-.57))));
+     }
      float winFade=clamp(1.-d/6800.,0.,1.)*(1.-smoothstep(.35,1.55,max(fwidth(gUV.x),fwidth(gUV.y))));
      pane=mix(glassWall?.68:.35,pane,winFade);
      float room=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5453);

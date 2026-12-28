@@ -1,29 +1,36 @@
-// Taipei GIS subset, ODbL 1.0. Attribution, accuracy and binary layout in TAIPEI.md.
-const X=25344,Z=28416,W=8192,D=4096,demBytes=328*176*2
-export const inCore=(x,z)=>x>=X&&x<X+W&&z>=Z&&z<Z+D
-
-export async function loadCore(){
- const [response,grid]=await Promise.all([fetch('./taipei-core.bin'),(async()=>{
+// Shared local GIS format. See SHANGHAI.md and TAIPEI.md for ODbL data and accuracy.
+const layouts={
+ 2:{name:'shanghai',X:12288,Z:22272,i:440,j:810,magic:0x53484131,count:8229,treeCount:13346},
+ 3:{name:'taipei',X:25344,Z:28416,i:920,j:1032,magic:0x54504531,count:36567,treeCount:33303}
+}
+const W=8192,D=4096,demBytes=328*176*2
+export function inCore(x,z,id=3){
+ const {X,Z}=layouts[id]
+ return x>=X&&x<X+W&&z>=Z&&z<Z+D
+}
+export async function loadCore(id=3){
+ const layout=layouts[id],prefix='./'+layout.name
+ const [response,grid]=await Promise.all([fetch(prefix+'-core.bin'),(async()=>{
    const img=new Image()
-   img.src='taipei-grid.png'
+   img.src=prefix+'-grid.png'
    await img.decode()
-   if(img.width!==4096||img.height!==2048)throw Error('Taipei grid size')
+   if(img.width!==4096||img.height!==2048)throw Error('City grid size')
    return img
  })()])
- if(!response.ok)throw Error('Taipei data '+response.status)
+ if(!response.ok)throw Error('City data '+response.status)
  const bytes=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
  const data=new DataView(bytes)
- if(data.getUint32(0)!==0x54504531||data.getUint32(4,true)!==36567)throw Error('Taipei data version')
- return {data,grid}
+ if(data.getUint32(0)!==layout.magic||data.getUint32(4,true)!==layout.count)throw Error('City data version')
+ return {data,grid,layout}
 }
 
 // The same samples feed WASM height queries and the WebGL terrain mesh.
-export function applyGround({data},dem){
- let p=data.byteLength-33303*5-demBytes
- for(let z=1032;z<1208;z++)for(let x=920;x<1248;x++,p+=2)dem[z*2048+x]=data.getUint16(p,true)
+export function applyGround({data,layout:{i,j,treeCount}},dem){
+ let p=data.byteLength-treeCount*5-demBytes
+ for(let z=j;z<j+176;z++)for(let x=i;x<i+328;x++,p+=2)dem[z*2048+x]=data.getUint16(p,true)
 }
 
-export function appendCore({data},prefix,ground,begin,end){
+export function appendCore({data,layout:{X,Z,treeCount}},prefix,ground,begin,end){
  const count=data.getUint32(4,true),verts=new Float32Array(prefix.length+12*data.getUint32(8,true))
  verts.set(prefix)
  let p=12,v=prefix.length
@@ -82,7 +89,7 @@ export function appendCore({data},prefix,ground,begin,end){
   const building=begin(cx,cz,(q-l)/2,(f-t)/2,angle,Math.min(base,low),y,70+h)
   building.vStart=v
   const glass=(flag&15)===1&&h>27||h>87
-  r=glass?color[0]*.68:color[0];g=glass?color[1]*.85:color[1];b=color[2];m=glass?.737:.437
+  r=glass?color[0]*.68:color[0];g=glass?color[1]*.85:color[1];b=color[2];m=glass?.737:(flag&15)===2&&X===12288?.447:.437
   let start=0
   for(let k=0;k<nr;k++){
    const stop=start+rings[k]
@@ -105,9 +112,9 @@ export function appendCore({data},prefix,ground,begin,end){
   tile.y=Math.max(tile.y,building.topY);tile.n=v/12-tile.first
   end(v)
  }
- if(v!==verts.length||data.byteLength-p!==demBytes+33303*5)throw Error('Taipei geometry size')
+ if(v!==verts.length||data.byteLength-p!==demBytes+treeCount*5)throw Error('City geometry size')
  p+=demBytes
- const trees=new Float32Array(33303*8)
+ const trees=new Float32Array(treeCount*8)
  for(let i=0;i<trees.length;i+=8){
   const a=X+u16()/7,c=Z+u16()/7,rad=u8()/20
   trees.set([a,ground(a,c)-.25,c,rad*2.15,rad*2.75,4+(i/8)%4,.85,2],i)

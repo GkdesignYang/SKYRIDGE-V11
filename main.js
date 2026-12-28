@@ -148,7 +148,7 @@ async function switchRegion(nextId,missionId=0,spot=-1,reopenPanel=''){
   setText('locName',reg.name)
   reset(missionId,s.craft,spot)
   dirty=true;refresh()
-  toast(nextId===3?(!w.fast()?'台北 · 兼容模式，近景建筑已开启':w.cityOps.active?.tiles?'台北 · 核心区实景轮廓已载入':'台北 · 精细数据未载入，使用基础街区'):'已切换至 · '+reg.name,3000)
+  toast((nextId===2||nextId===3)?(!w.fast()?reg.shortName+' · 兼容模式，近景建筑已开启':w.cityOps.active?.tiles?reg.shortName+' · 核心区实景轮廓已载入':reg.shortName+' · 精细数据未载入，使用基础街区'):'已切换至 · '+reg.name,3000)
   if(reopenPanel)show(reopenPanel,previous)
  }catch(err){
   console.error(err);toast('地区载入失败，请检查文件完整性并刷新',3500)
@@ -205,6 +205,7 @@ function show(id,back=''){
  if(id==='mission'){
   const reg=regions[region]
   html=seg('飞行地区','region',regions.map(r=>r.shortName),region)+
+   (region===2?'<p style="font-size:11px;line-height:1.55">上海核心区 · © OpenStreetMap contributors · 部分楼高为估算值 · <a style="color:inherit" target="_blank" rel="noopener" href="https://github.com/gkdesignyang/SKYRIDGE-V11/blob/main/SHANGHAI.md">数据与许可 ↗</a></p>':'')+
    (region===3?'<p style="font-size:11px;line-height:1.55">© OpenStreetMap contributors · Overture Maps Foundation · 臺北市政府 · Terrain Tiles<br>核心区部分楼高为估算值 · <a style="color:inherit" target="_blank" rel="noopener" href="https://github.com/gkdesignyang/SKYRIDGE-V11/blob/main/TAIPEI.md">数据来源与许可 ↗</a></p>':'')+
    btn('sortie','战斗任务　/　'+types[s.craft],'secondary')+
    (reg.hasStory?btn('story','<b>风暴信使</b><span>三幕剧情 · 飞越南岛</span>','campaign'):'')+

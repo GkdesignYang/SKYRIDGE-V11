@@ -1,3 +1,4 @@
+import {buildRiverfront} from './shanghai-river.js'
 import {appendCore,inCore} from './taipei-core.js'
 // High-detail 3D cities for Shanghai (Region 2) & Taipei (Region 3):
 // - Exquisite multi-part landmarks (Lujiazui trio, Oriental Pearl, Bund & Concession, Waibaidu Bridge,
@@ -324,7 +325,7 @@ export function buildRegionCity(regionId, ground, core=null) {
   if (regionId === 2) {
     // 1. 上海中心大厦 Shanghai Tower (632 m) — 24-seg 18-tier helical twist + inner core + spiral notch
     {
-      const x = 16921, z = 24510, g = gAt(x, z), y0 = g - sink
+      const x = 17036, z = 24499, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 118)
       beginBldg(x, z, 46, 46, 0, g, g + 636, 560)
       prism(x, y0, z, 62, 56, 38, 16, 0x8ea6ba, MAT_GLASS, 0, 0, 1, 1, true, 0x526475)
@@ -367,7 +368,7 @@ export function buildRegionCity(regionId, ground, core=null) {
 
     // 2. 上海环球金融中心 SWFC (492 m) — 12-level lofted diagonal wing-chamfers + metallic ribs + skybridges
     {
-      const x = 17131, z = 24377, g = gAt(x, z), y0 = g - sink
+      const x = 17205, z = 24392, g = gAt(x, z), y0 = g - sink
       const yaw = 0.28, ca = C(yaw), sa = S(yaw)
       const pt = (lx, ly, lz) => [x + lx * ca - lz * sa, y0 + ly, z + lx * sa + lz * ca]
       reserve(x, z, 112)
@@ -405,7 +406,7 @@ export function buildRegionCity(regionId, ground, core=null) {
 
     // 3. 金茂大厦 Jin Mao Tower (421 m) — 8-tier cruciform pagoda setbacks + stainless corner ribs + lattice crown
     {
-      const x = 16940, z = 24310, g = gAt(x, z), y0 = g - sink
+      const x = 17050, z = 24317, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 102)
       beginBldg(x, z, 30, 30, 0, g, g + 422, 460)
       box(x, y0, z, 72, 26, 72, 0x8c9aa6, MAT_MASONRY, 0x586470)
@@ -435,7 +436,7 @@ export function buildRegionCity(regionId, ground, core=null) {
 
     // 4. 东方明珠广播电视塔 Oriental Pearl Tower (468 m)
     {
-      const x = 16369, z = 23822, g = gAt(x, z), y0 = g - sink
+      const x = 16455, z = 23795, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 118)
       beginBldg(x, z, 32, 32, 0, g, g + 468, 480)
       prism(x, y0, z, 58, 52, 16, 20, 0x9aa5ae, MAT_STONE, 0, 0, 1, 1, true, 0xc2ccd4)
@@ -467,7 +468,7 @@ export function buildRegionCity(regionId, ground, core=null) {
 
     // 4b. 陆家嘴明珠环天桥 (Mingzhu Ring Elevated Pedestrian Skybridge)
     {
-      const rx = 16525, rz = 23965, rg = gAt(rx, rz), ry = rg + 10.5
+      const rx = 16593, rz = 23946, rg = gAt(rx, rz), ry = rg + 10.5
       reserve(rx, rz, 78)
       beginBldg(rx, rz, 74, 74, 0, rg, ry + 4, 180, false)
       const segs = 20, rad = 68
@@ -485,7 +486,7 @@ export function buildRegionCity(regionId, ground, core=null) {
 
     // 4c. 陆家嘴滨江地标: 震旦国际大楼 (Aurora Plaza), 花旗集团大厦 (Citigroup), 正大广场 (Super Brand Mall)
     {
-      const ax = 16115, az = 24340, ag = gAt(ax, az), ay0 = ag - sink
+      const ax = 16465, az = 24397, ag = gAt(ax, az), ay0 = ag - sink
       reserve(ax, az, 60)
       beginBldg(ax, az, 22, 20, 0.25, ag, ag + 188, 280)
       rotBox(ax, ay0, az, 44, 152 + sink, 36, 0.25, 0xc49f5c, MAT_GLASS, 0x8a6d38)
@@ -495,22 +496,24 @@ export function buildRegionCity(regionId, ground, core=null) {
       beacon(ax, ay0 + sink + 188, az, 2.4)
       endBldg()
 
-      const cx = 16175, cz = 24510, cg = gAt(cx, cz)
+      const cx = 16542, cz = 24449, cg = gAt(cx, cz)
       reserve(cx, cz, 56)
       beginBldg(cx, cz, 22, 20, 0.25, cg, cg + 182, 270)
       modernSkyscraper(cx, cg - sink, cz, 40, 180, 36, 0.25, 0x7ea6c4, 0x526a7e, 0)
       endBldg()
 
-      const sx = 16195, sz = 24055, sg = gAt(sx, sz), sy0 = sg - sink
+      if(!core){
+      const sx = 16413, sz = 24158, sg = gAt(sx, sz), sy0 = sg - sink
       reserve(sx, sz, 95)
       beginBldg(sx, sz, 62, 48, 0.3, sg, sg + 54, 260)
       rotBox(sx, sy0, sz, 118, 34 + sink, 88, 0.3, 0xa8b4be, MAT_GLASS, 0xc8d2da)
       dome(sx, sy0 + sink + 34, sz, 32, 26, 14, 14, 4, 0xb8dce8, MAT_GLASS)
       endBldg()
+      }
     }
 
     // 5. Lujiazui & North Bund Core Skyscrapers (Exact WGS-84)
-    for (const [x, z, h, y] of [[16531, 24155, 260, 0.4], [16623, 24212, 250, -0.35]]) {
+    for (const [x, z, h, y] of [[16706, 24111, 260, 0.4], [16613, 24168, 250, -0.35]]) {
       const g = gAt(x, z), y0 = g - sink
       reserve(x, z, 75)
       beginBldg(x, z, 26, 22, y, g, g + h, 320)
@@ -521,12 +524,12 @@ export function buildRegionCity(regionId, ground, core=null) {
       endBldg()
     }
     for (const [x, z, w, h, d, col, style] of [
-      [16674, 24044, 38, 226, 34, 0x6f94b0, 1], // BOC Tower
-      [16821, 23977, 30, 265, 36, 0x6d92b0, 2], // Bocom N
-      [16869, 23987, 30, 232, 34, 0x7da0bd, 2], // Bocom S
-      [16274, 22680, 46, 320, 42, 0x7ca2be, 0], // Sinar Mas Magnolia Plaza 320m
-      [16912, 22546, 36, 263, 32, 0x7999b3, 0], // North Bund Raffles W
-      [17020, 22582, 36, 263, 32, 0x7999b3, 0], // North Bund Raffles E
+      [16812, 23950, 38, 226, 34, 0x6f94b0, 1], // BOC Tower
+      [16835, 23856, 30, 265, 36, 0x6d92b0, 2], // Bocom N
+      [16879, 23874, 30, 232, 34, 0x7da0bd, 2], // Bocom S
+      [16308, 22756, 46, 320, 42, 0x7ca2be, 0], // Sinar Mas Magnolia Plaza 320m
+      [17160, 22380, 36, 263, 32, 0x7999b3, 0], // North Bund Raffles W
+      [17267, 22380, 36, 263, 32, 0x7999b3, 0], // North Bund Raffles E
     ]) {
       const g = gAt(x, z)
       reserve(x, z, 72)
@@ -549,7 +552,7 @@ export function buildRegionCity(regionId, ground, core=null) {
 
     // 上海大厦 Broadway Mansions (1934 iconic red-brick Art Deco stepped V-tower, 82m)
     {
-      const x = 15475, z = 23275, g = gAt(x, z)
+      const x = 15534, z = 23311, g = gAt(x, z)
       reserve(x, z, 72)
       beginBldg(x, z, 36, 22, 0.1, g, g + 84, 210)
       artDecoTower(x, g - sink, z, 32, 82, 26, 0.08, 0x9c5644, 0xc2a88e, false)
@@ -560,10 +563,10 @@ export function buildRegionCity(regionId, ground, core=null) {
 
     // 外白渡桥 Waibaidu Steel Camelback Truss Bridge across Suzhou Creek (1907 heritage landmark!)
     {
-      const bx = 15478, z0 = 23322, z1 = 23428, deckY = 17.5
-      reserve(bx, 23375, 62)
-      beginBldg(bx, 23375, 13, 53, 0, 10, 31, 260)
-      box(bx, deckY - 1.8, 23375, 22, 2.2, z1 - z0, 0x646c73, MAT_STONE, 0x484e54)
+      const bx = 15557.5, z0 = 23367, z1 = 23473, deckY = 15.5
+      reserve(bx, 23420, 62)
+      beginBldg(bx, 23420, 13, 55, .27, 10, 31, 260)
+      rotBox(bx, deckY - 1.8, 23420, 22, 2.2, 110, .27, 0x646c73, MAT_STONE, 0x484e54)
       // Twin-span steel Parker/camelback overhead trusses
       for (let span = 0; span < 2; span++) {
         const sa = z0 + span * 53, sb = sa + 53
@@ -573,12 +576,12 @@ export function buildRegionCity(regionId, ground, core=null) {
             const f0 = i / segs, f1 = (i + 1) / segs
             const zz0 = sa + 53 * f0, zz1 = sa + 53 * f1
             const h0 = deckY + 2 + 11.5 * S(f0 * PI), h1 = deckY + 2 + 11.5 * S(f1 * PI)
-            beam([bx + side, h0, zz0], [bx + side, h1, zz1], 0.85, 0x8d97a0, MAT_METAL)
-            beam([bx + side, deckY, zz0], [bx + side, h0, zz0], 0.65, 0x859099, MAT_METAL)
-            beam([bx + side, deckY, zz0], [bx + side, h1, zz1], 0.52, 0x7b868f, MAT_METAL)
+            beam([bx + side - .274*(zz0-23420), h0, zz0], [bx + side - .274*(zz1-23420), h1, zz1], 0.85, 0x8d97a0, MAT_METAL)
+            beam([bx + side - .274*(zz0-23420), deckY, zz0], [bx + side - .274*(zz0-23420), h0, zz0], 0.65, 0x859099, MAT_METAL)
+            beam([bx + side - .274*(zz0-23420), deckY, zz0], [bx + side - .274*(zz1-23420), h1, zz1], 0.52, 0x7b868f, MAT_METAL)
           }
           // Overhead lateral sway struts
-          beam([bx - 9.8, deckY + 12.2, (sa + sb) * 0.5], [bx + 9.8, deckY + 12.2, (sa + sb) * 0.5], 0.7, 0x8d97a0, MAT_METAL)
+          beam([bx - 9.8 - .274*(sa+26.5-23420), deckY + 12.2, (sa + sb) * 0.5], [bx + 9.8 - .274*(sa+26.5-23420), deckY + 12.2, (sa + sb) * 0.5], 0.7, 0x8d97a0, MAT_METAL)
         }
       }
       endBldg()
@@ -586,7 +589,7 @@ export function buildRegionCity(regionId, ground, core=null) {
 
     // 外滩人民英雄纪念塔 Bund Monument (60m 3-pillar concrete obelisk) & Huangpu River Promenade Wall
     {
-      const x = 15518, z = 23462, g = gAt(x, z), y0 = g - sink
+      const x = 15640, z = 23527, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 48)
       beginBldg(x, z, 15, 15, 0, g, g + 60, 180)
       for (let i = 0; i < 3; i++) {
@@ -598,7 +601,7 @@ export function buildRegionCity(regionId, ground, core=null) {
 
     // 外滩中国银行大楼 Bank of China Bund (76m Art Deco stone tower + blue Chinese pyramidal roof)
     {
-      const x = 15426, z = 23635, g = gAt(x, z), y0 = g - sink
+      const x = 15513, z = 23844, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 52)
       beginBldg(x, z, 24, 28, 0, g, g + 78, 220)
       neoclassicalBldg(x, y0, z, 44, 58, 52, 0, 0xcabca4, 0x6e6658, 0)
@@ -609,7 +612,7 @@ export function buildRegionCity(regionId, ground, core=null) {
 
     // 和平饭店北楼 Peace Hotel North (77m Sassoon House w/ iconic green copper pyramid!)
     {
-      const x = 15422, z = 23712, g = gAt(x, z), y0 = g - sink
+      const x = 15475, z = 23891, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 56)
       beginBldg(x, z, 27, 23, 0, g, g + 80, 230)
       neoclassicalBldg(x, y0, z, 52, 50, 44, 0, 0xc9ba9e, 0x7a705f, 0)
@@ -620,7 +623,7 @@ export function buildRegionCity(regionId, ground, core=null) {
 
     // 和平饭店南楼 Peace Hotel South ( Palace Hotel — Renaissance red-brick & white-stone + twin Baroque white cupolas!)
     {
-      const x = 15422, z = 23786, g = gAt(x, z), y0 = g - sink
+      const x = 15472, z = 23943, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 52)
       beginBldg(x, z, 25, 21, 0, g, g + 54, 190)
       neoclassicalBldg(x, y0, z, 48, 38, 40, 0, 0xa85546, 0x7a4238, 1)
@@ -635,7 +638,7 @@ export function buildRegionCity(regionId, ground, core=null) {
 
     // 江海关大楼 Customs House (79m Doric portico + stepped clock tower + 4 illuminated gold clock faces!)
     {
-      const x = 15438, z = 23972, g = gAt(x, z), y0 = g - sink
+      const x = 15529, z = 24165, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 56)
       beginBldg(x, z, 26, 24, 0.05, g, g + 83, 240)
       neoclassicalBldg(x, y0, z, 50, 42, 46, 0.05, 0xcdc1ab, 0x7a7162, 0)
@@ -653,7 +656,7 @@ export function buildRegionCity(regionId, ground, core=null) {
 
     // 原汇丰银行大楼 HSBC Building (Grand Neoclassical tripartite facade + ribbed verdigris Pantheon dome!)
     {
-      const x = 15452, z = 24062, g = gAt(x, z), y0 = g - sink
+      const x = 15520, z = 24238, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 60)
       beginBldg(x, z, 28, 28, 0.08, g, g + 70, 240)
       neoclassicalBldg(x, y0, z, 54, 42, 54, 0.08, 0xd6cab4, 0x7e7566, 0)
@@ -667,13 +670,26 @@ export function buildRegionCity(regionId, ground, core=null) {
       endBldg()
     }
 
+    // Shanghai International Convention Center, twin glazed globes.
+    if(core)for(const [x,z,r] of [[16133,23898,20],[16208,23796,25]]){
+      const y=gAt(x,z)+48
+      beginBldg(x,z,r,r,0,y-1,y+r,180,false)
+      dome(x,y-.7,z,r,r,r,24,10,0x72b2c6,MAT_GLASS)
+      for(let i=0;i<12;i++){
+        const a=i*PI/6
+        const point=t=>[x+C(a)*r*C(t),y+r*S(t),z+S(a)*r*C(t)]
+        for(let j=0;j<8;j++)beam(point(j*PI/16),point((j+1)*PI/16),.44,0xd7e2df,MAT_METAL)
+      }
+      endBldg()
+    }
+    if(core)buildRiverfront({beginBldg,endBldg,rotBox,prism,gAt,quad,beam})
     // 外滩滨江观景平台 (Continuous stone embankment promenade) & 外滩气象信号塔 (Gutzlaff Signal Tower)
-    for (let pz = 23480; pz <= 25000; pz += 190) {
+    if(!core)for (let pz = 23480; pz <= 25000; pz += 190) {
       const px = bundBankX(pz) + 34
       rotBox(px, 2, pz, 18, 12, 198, -atan2(bundBankX(pz + 95) - bundBankX(pz - 95), 190), 0xc8c0b2, MAT_STONE, 0xaaa296)
     }
     {
-      const gx = 15585, gz = 24585, gg = gAt(gx, gz), gy0 = gg - sink
+      const gx = 15718, gz = 24488, gg = gAt(gx, gz), gy0 = gg - sink
       reserve(gx, gz, 26)
       beginBldg(gx, gz, 7, 7, 0, gg, gg + 52, 120)
       box(gx, gy0, gz, 11, 36 + sink, 11, 0xb85244, MAT_MASONRY, 0xe2dad0)
@@ -695,7 +711,7 @@ export function buildRegionCity(regionId, ground, core=null) {
       [24845, 48, 54, 50, 0xbda98e, 1], [24920, 48, 50, 52, 0xd4c6ae, 2],
       [25000, 50, 58, 52, 0xc6b69d, 0],
     ]
-    for (const [bz, bw, bh, bd, col, dStyle] of bundSlots) {
+    if(!core)for (const [bz, bw, bh, bd, col, dStyle] of bundSlots) {
       const bx = bundBankX(bz) - 5
       const yaw = atan2(bundBankX(bz + 40) - bundBankX(bz - 40), 80)
       const g = gAt(bx, bz)
@@ -705,7 +721,7 @@ export function buildRegionCity(regionId, ground, core=null) {
       endBldg()
     }
     // BFC Bund Finance Center Twin Towers (180m bronze-gold curtain-wall)
-    for (const [bx, bz] of [[16085, 25175], [16005, 25235]]) {
+    for (const [bx, bz] of [[16379, 25382], [16283, 25358]]) {
       const g = gAt(bx, bz)
       reserve(bx, bz, 62)
       beginBldg(bx, bz, 20, 20, 0.25, g, g + 182, 260)
@@ -718,7 +734,7 @@ export function buildRegionCity(regionId, ground, core=null) {
     // =========================================================================
     // 圣三一红礼拜堂 Holy Trinity Red Cathedral (Gothic red-brick nave + spire in Concession heart!)
     {
-      const x = 14940, z = 24075, g = gAt(x, z), y0 = g - sink
+      const x = 15181, z = 24185, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 48)
       beginBldg(x, z, 24, 18, 0.08, g, g + 58, 160)
       shikumenBlock(x, y0, z, 44, 22, 22, 0.08, 0xa33d32, 0x4a3834)
@@ -729,7 +745,7 @@ export function buildRegionCity(regionId, ground, core=null) {
     }
     // 国际饭店 Park Hotel (1934 dark-brown brick Art Deco skyscraper, 84m — once tallest in Asia!)
     {
-      const x = 13645, z = 24420, g = gAt(x, z)
+      const x = 13774, z = 24501, g = gAt(x, z)
       reserve(x, z, 54)
       beginBldg(x, z, 22, 19, 0.1, g, g + 92, 220)
       artDecoTower(x, g - sink, z, 40, 84, 34, 0.1, 0x5c3d34, 0x7d5a4e, true)
@@ -737,22 +753,40 @@ export function buildRegionCity(regionId, ground, core=null) {
     }
     // 人民广场 · 上海市政府 & 上海大剧院 (Curved white winged roof!)
     {
-      const x = 13885, z = 24850, g = gAt(x, z)
+      const x = 13967, z = 24854, g = gAt(x, z)
       reserve(x, z, 65)
-      beginBldg(x, z, 42, 22, 0.12, g, g + 78, 220)
-      modernSkyscraper(x, g - sink, z, 78, 76, 36, 0.12, 0xbec8d2, 0x5c6670, 1)
+      // People's Square street grid runs NW–SE / NE–SW.
+      const a=-.65
+      beginBldg(x,z,89,45,a,g,g+50,220)
+      rotBox(x,g-sink,z,176,13+sink,68,a,0xd6cebd,MAT_MASONRY)
+      rotBox(x,g+13,z,109,29,56,a,0xc9bfb0,MAT_MASONRY)
+      rotBox(x,g+42,z,54,8,41,a,0xe2dccf,MAT_STONE)
+      for(const side of [-1,1]){
+        const t=side*70
+        rotBox(x+t*C(a),g+13,z+t*S(a),34,14,66,a,0xcecbbe,MAT_MASONRY)
+      }
       endBldg()
-      const gx = 13530, gz = 24840, gg = gAt(gx, gz), gy0 = gg - sink
-      reserve(gx, gz, 65)
-      beginBldg(gx, gz, 38, 32, 0.12, gg, gg + 44, 190)
-      rotBox(gx, gy0, gz, 68, 32 + sink, 56, 0.12, 0x9ec0d8, MAT_GLASS, 0xdce6ee)
-      // Upturned winged white roof arc of Shanghai Grand Theatre
-      taperedBox(gx, gy0 + sink + 32, gz, 64, 52, 82, 66, 9, 0.12, 0xf2f6fa, MAT_STONE, 0xe8eff5)
+      const gx=13804,gz=24960,gg=gAt(gx,gz)
+      reserve(gx,gz,70)
+      beginBldg(gx,gz,57,53,a,gg,gg+42,190)
+      rotBox(gx,gg-sink,gz,94,6+sink,100,a,0xe4ddce,MAT_STONE)
+      rotBox(gx,gg+6,gz,90,25,94,a,0x94b5c8,MAT_GLASS)
+      // Concave steel canopy and glazed entrance.
+      const arc=(u,v,h)=>[gx+C(a)*u-S(a)*v,gg+30+h+9*(u/56)**2,gz+S(a)*u+C(a)*v]
+      for(let u=-56;u<56;u+=4){
+        quad(arc(u,-52,3),arc(u,52,3),arc(u+4,52,3),arc(u+4,-52,3),0xf2f6fa,MAT_STONE)
+        quad(arc(u,-52,0),arc(u+4,-52,0),arc(u+4,52,0),arc(u,52,0),0xc4ced5,MAT_METAL)
+        for(const v of [-52,52])beam(arc(u,v,1.5),arc(u+4,v,1.5),3,0xebeff2,MAT_STONE)
+      }
+      for(const u of [-56,-39,-26,-13,0,13,26,39,56]){
+        if(Math.abs(u)===56)beam(arc(u,-52,1.5),arc(u,52,1.5),3,0xe9eff3,MAT_STONE)
+        else beam(arc(u,48,-28),arc(u,48,0),1.3,0xdce1df,MAT_METAL)
+      }
       endBldg()
     }
     // 世茂国际广场 Shimao Intl Plaza (333m) & 明天广场 Tomorrow Square (285m)
     {
-      const x = 14075, z = 24399, g = gAt(x, z), y0 = g - sink
+      const x = 14174, z = 24415, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 72)
       beginBldg(x, z, 24, 21, 0, g, g + 333, 360)
       chamferBox(x, y0, z, 44, 38, 248 + sink, 5, 0, 0x8eaac2, MAT_GLASS, 0xc8d8e4, 0.92)
@@ -761,7 +795,7 @@ export function buildRegionCity(regionId, ground, core=null) {
       beacon(x - 10, y0 + sink + 333, z, 3.0); beacon(x + 10, y0 + sink + 333, z, 3.0)
       endBldg()
 
-      const tx = 13646, tz = 24598, tg = gAt(tx, tz), ty0 = tg - sink
+      const tx = 13582, tz = 24863, tg = gAt(tx, tz), ty0 = tg - sink
       reserve(tx, tz, 70)
       beginBldg(tx, tz, 22, 22, 0, tg, tg + 285, 330)
       box(tx, ty0, tz, 38, 152 + sink, 38, 0x7c9cb8, MAT_GLASS, 0x5c7185)
@@ -901,14 +935,18 @@ export function buildRegionCity(regionId, ground, core=null) {
     // 10b. 浦西与前滩核心地标: 上海博物馆 (青铜鼎), 上海展览中心, 静安寺金顶, K11, 来福士, 环球港双塔, 前滩中心
     {
       // Shanghai Museum (天圆地方青铜鼎形)
-      const x = 13610, z = 24875, g = gAt(x, z), y0 = g - sink
+      const x = 14158, z = 25103, g = gAt(x, z), y0 = g - sink
       reserve(x, z, 68)
-      beginBldg(x, z, 36, 36, 0, g, g + 42, 220)
-      box(x, y0, z, 70, 14 + sink, 70, 0xd4cbc0, MAT_STONE, 0xbab0a2)
-      prism(x, y0 + sink + 14, z, 30, 32, 16, 24, 0xdcd3c6, MAT_STONE, 0, 0, 1, 1, true, 0xc2b8aa)
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * PI * 2 + PI / 4
-        rotBox(x + C(a) * 28, y0 + sink + 28, z + S(a) * 28, 16, 12, 5.5, -a, 0xdcd3c6, MAT_STONE)
+      const a=-.65,mx=x-10,mz=z-14
+      beginBldg(x,z,66,43,a,g,g+32,220)
+      rotBox(x,y0,z,82,12+sink,85,a,0xcfc4b7,MAT_STONE)
+      rotBox(x+16,y0,z+21,131,12+sink,33,a,0xc9bfac,MAT_MASONRY)
+      prism(mx,g+12,mz,34,39,14,32,0xdcd3c6,MAT_STONE)
+      prism(mx,g+26,mz,39,39,1,32,0x9b9487,MAT_METAL)
+      dome(mx,g+27,mz,21,21,3,24,4,0x89aab8,MAT_GLASS)
+      for(let i=0;i<4;i++){
+        const t=a+i*PI/2
+        rotBox(mx+C(t)*34,g+24,mz+S(t)*34,6,8,20,t,0xdcd3c6,MAT_STONE)
       }
       endBldg()
 
@@ -935,8 +973,8 @@ export function buildRegionCity(regionId, ground, core=null) {
 
       // K11, Raffles City People's Square, Qiantan Center & Global Harbor Twin Towers
       for (const [tx, tz, w, h, d, col, st] of [
-        [13437, 25474, 42, 278, 38, 0x6f98b8, 0], // K11
-        [13703, 24498, 42, 222, 36, 0x7ba2bc, 1], // Raffles City People's Sq
+        [13961, 25627, 42, 242, 38, 0x6f98b8, 0], // K11
+        [14284, 24599, 42, 222, 36, 0x7ba2bc, 1], // Raffles City People's Sq
         [13960, 33155, 44, 280, 40, 0x78a4c2, 0], // Qiantan Center
       ]) {
         const g = gAt(tx, tz); reserve(tx, tz, 65)
@@ -961,6 +999,7 @@ export function buildRegionCity(regionId, ground, core=null) {
     const pdCA = C(pdA), pdSA = S(pdA)
     const shCombatPads = [[16400, 22650], [18250, 23850], [19100, 22450], [14200, 24800]]
     const shOccupied = (x, z, rad) => {
+      if(core&&inCore(x,z,2))return true
       if (ground(x, z) < 7.8) return true
       // Preserve real major downtown parks!
       if (x > 16630 && x < 16960 && z > 23770 && z < 24060) return true // 陆家嘴中心绿地
@@ -1049,7 +1088,7 @@ export function buildRegionCity(regionId, ground, core=null) {
     }
 
     // B) Light Lujiazui high-rise accent around the supertall core
-    for (let k = 0, tries = 0; k < 85 && tries < 600; tries++) {
+    if(!core)for (let k = 0, tries = 0; k < 85 && tries < 600; tries++) {
       const x = 16150 + rand() * 2150, z = 23500 + rand() * 1950
       const w = 28 + rand() * 18, d = 26 + rand() * 18
       if (shOccupied(x, z, max(w, d) * 0.6)) continue

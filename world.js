@@ -356,7 +356,7 @@ export async function world(canvas,progress){
   matrix.set([...eye,...ca.flat()]);let trees=e.scatter(ratio,tm)
   if(gpu&&!gpu.begin(w,h,focus*k,eye,ca,tm,wet,sunset,mist,sunlight,strength,sub(pos,eye),trees,plane,rain,snow,flash,dynLights,craterData)){gpu.remove();gpu=null}
   if(!gpu){matrix.set([...eye,...ca.flat()]);e.start(w,h,focus*k,tm,wet,sunset,mist);e.terrain(sc<.75?1:0);e.drawGrove()}
-  if(!gpu&&curRegion===3&&curCity)drawTaipeiSoftware(e,mesh,matrix,curCity,eye,ca,ratio)
+  if(!gpu&&curCity)drawTaipeiSoftware(e,mesh,matrix,curCity,eye,ca,ratio)
   const curField=getField(curRegion),curAxes=getFieldAxes(curRegion)
   if(Math.hypot(...sub(pos,curField))<24000)draw('field',curField,curAxes)
   if(s.battle){
@@ -606,7 +606,7 @@ export async function world(canvas,progress){
    }
    const [rLand,rHeights,rRelief,core]=await Promise.all([
     loadImg(reg.assets.land),loadImg(reg.assets.heights),loadImg(reg.assets.relief),
-    id===3?loadCore().catch(err=>{console.warn('Taipei GIS unavailable',err);return null}):null
+    (id===2||id===3)?loadCore(id).catch(err=>{console.warn('City GIS unavailable',err);return null}):null
    ])
    pack={land:rLand,heights:rHeights,relief:rRelief,core}
    regionCache.set(id,pack)
