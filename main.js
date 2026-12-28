@@ -148,7 +148,7 @@ async function switchRegion(nextId,missionId=0,spot=-1,reopenPanel=''){
   setText('locName',reg.name)
   reset(missionId,s.craft,spot)
   dirty=true;refresh()
-  toast(nextId===3?(!w.fast()?'台北 · 当前浏览器未启用 WebGL 2，仅显示地形':w.cityOps.active?.tiles?'台北 · 核心区实景轮廓已载入':'台北 · 精细数据未载入，使用基础街区'):'已切换至 · '+reg.name,3000)
+  toast(nextId===3?(!w.fast()?'台北 · 兼容模式，近景建筑已开启':w.cityOps.active?.tiles?'台北 · 核心区实景轮廓已载入':'台北 · 精细数据未载入，使用基础街区'):'已切换至 · '+reg.name,3000)
   if(reopenPanel)show(reopenPanel,previous)
  }catch(err){
   console.error(err);toast('地区载入失败，请检查文件完整性并刷新',3500)
