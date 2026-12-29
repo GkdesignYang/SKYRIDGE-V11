@@ -733,7 +733,10 @@ void main(){
      float wx=dot(wp.xz,normalize(vec2(N.z,-N.x)));
      vec2 cellSz=glassWall?vec2(3.6,3.9):vec2(3.8,3.4);
      if(stoneBund)cellSz=vec2(3.25,4.25);
-     vec2 gUV=vec2(wx,wp.y)/cellSz;
+     // On Beijing footprint meshes each wall carries its own integer bay and
+     // storey coordinates. Short edges and hand-built sites keep world-space UVs.
+     bool bays=region==4&&st.x>=2.&&st.x<2.5;
+     vec2 gUV=bays?st*2048.-vec2(4096.5,.5):vec2(wx,wp.y)/cellSz;
      vec2 cell=floor(gUV),fUV=fract(gUV);
      vec2 pad=glassWall?vec2(.08,.11):vec2(.22,.24);
      vec2 wM=smoothstep(pad,pad+.05,fUV)*(1.-smoothstep(1.-pad-.05,1.-pad,fUV));
@@ -745,6 +748,25 @@ void main(){
       float pier=1.-smoothstep(.08,.08+aa.x,min(fUV.x,1.-fUV.x));
       baseCol*=1.+nearV*(.14*pier-.25*course);
       pane*=1.-nearV*smoothstep(.245,.245+aa.x,length(vec2(fUV.x-.5,max(0.,fUV.y-.57))));
+     }
+     if(bays){
+      vec2 aa=max(fwidth(gUV),vec2(.003));
+      float detail=1.-smoothstep(.19,.66,max(aa.x,aa.y));
+      float band=1.-smoothstep(.045,.045+aa.y,min(fUV.y,1.-fUV.y));
+      float frame=1.-smoothstep(.026,.026+aa.x,abs(fUV.x-.5));
+      float sill=1.-smoothstep(.04,.04+aa.y,abs(fUV.y-pad.y));
+      if(glassWall){
+       baseCol*=1.+detail*(.21*frame-.33*band);
+       pane*=1.-.59*detail*frame;
+      }else{
+       float bay=mod(cell.x,4.);
+       float stair=1.-step(.5,bay);
+       float ledge=1.-smoothstep(.018,.018+aa.y,abs(fUV.y-.82));
+       float shadow=smoothstep(.62,.82,fUV.y)*(1.-step(.82,fUV.y));
+       baseCol*=1.+detail*(.22*sill+.16*ledge-.23*shadow-.18*stair-.14*band);
+       pane*=1.-detail*max(frame*.76,stair*step(.14,abs(fUV.x-.5)));
+       if(cell.y<0.)pane=0.;
+      }
      }
      float winFade=clamp(1.-d/6800.,0.,1.)*(1.-smoothstep(.35,1.55,max(fwidth(gUV.x),fwidth(gUV.y))));
      pane=mix(glassWall?.68:.35,pane,winFade);

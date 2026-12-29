@@ -1,6 +1,12 @@
-# 北京空域 · V11.5
+# 北京空域 · V11.6
 
-[直接载入北京](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing)。初始观景点位于国贸西侧。在飞行任务中可切换到长安街、中轴线、首都机场起飞、着陆和自由飞行。另有 17 个观景起点。
+[直接载入北京](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing)。初始观景点位于国贸西侧。在飞行任务中可切换到长安街、中轴线、首都机场起飞、着陆和自由飞行。另有 18 个观景起点。
+
+## V11.6 街区细节
+
+[银河 SOHO](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=galaxy) 增加四组曲面体量、环形玻璃采光顶、层间挑檐及架空连廊。造型参考 [ZHA 项目说明](https://www.zha.com/projects/architecture/galaxy-soho?disclaimer=true)，具体楼层及尺寸为游戏近似。
+
+在原有轮廓上为 5,357 个老城低层四边形楼体添加灰色坡屋顶，为 3,675 个较高楼体添加女儿墙与压顶。WebGL 立面依据单面墙长和估计层数排列窗格、窗台和分隔带。细节为程序生成，未新增实测高度。兼容模式保留几何变化，材质采用较简化的着色。
 
 ## V11.5 四环内建筑
 

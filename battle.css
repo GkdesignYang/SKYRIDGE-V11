@@ -41,3 +41,12 @@
 }
 @media(max-height:400px){#combatStart{font-size:12px;padding:3px 9px}#combatStart svg{height:14px}}
 
+
+#panel .combatLaunch{position:sticky;bottom:0;z-index:2;box-shadow:0 4px 14px #071320ad}
+#panel .settings:has([data-a=sort0]){scroll-margin-bottom:64px}
+#combatBar #fire{white-space:nowrap}
+@media(max-width:530px){
+ .playing.battle:not(.photograph) #combatBar{width:min(96vw,338px);justify-content:space-between}
+ .combatRead small{letter-spacing:0}
+ .combatRead strong{font-size:10px}
+}

@@ -1,3 +1,4 @@
+import {roundState,stepRound,contact} from './rounds.js'
 import {station,muzzle,bore,redGuns} from './stations.js'
 import {getRegion} from './regions.js'
 export {station} from './stations.js'
@@ -6,7 +7,21 @@ export const levels=['低','中','高']
 export const sorties=['联合行动','空中截击','海陆突击']
 export const airframes=['Su-27','Su-31','F-14','F-15','F-5E','F-16']
 export const types=['F-16V','AH-64','F-35A','AC-130J','IDF','Su-27','J-11B']
-const weapon=(name,role,mode,power,delay,range)=>({name,role,mode,power,delay,range})
+// Fictional class tuning. The UI, launch gate and hit test use the same descriptor.
+const profiles={
+ radar:{label:'中距空空',lock:.83,pace:2320,arc:230,tint:'#64caff'},
+ short:{label:'近距空空',lock:.25,pace:1760,arc:26,tint:'#ffb052'},
+ ground:{label:'对地',lock:.63,pace:1290,arc:95,tint:'#ffc96d'},
+ surface:{label:'对地 / 海',lock:.48,pace:1080,arc:64,tint:'#9ae77b'},
+ sea:{label:'反舰',lock:1.12,pace:920,arc:0,tint:'#5af0dc'},
+ gun:{label:'机炮',lock:0},bomb:{label:'对地 / 海',lock:.46},
+ shell:{label:'侧射火炮',lock:.1},rocket:{label:'火箭弹',lock:.08}
+}
+function weapon(name,role,mode,power,delay,range){
+ const type=mode!=='missile'?mode:role==='空空'?(range>10000?'radar':'short'):
+  role==='反舰'?'sea':name==='AGM-114'?'surface':'ground'
+ return {name,role,mode,power,delay,range,type,...profiles[type]}
+}
 const aa=weapon('AIM-120','空空','missile',95,1.15,13500)
 const ir=weapon('AIM-9X','空空','missile',78,.78,9200)
 const hell=weapon('AGM-114','对地','missile',105,.85,11500)
@@ -27,26 +42,33 @@ export const distance=(a,b)=>hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
 const bearing=(a,b)=>atan2(b[0]-a[0],a[2]-b[2])
 const groundTypes=['高射炮阵地','防空导弹基地','储油中心','部队集结地','巡逻艇']
 const defaultPads=[[5650,29300],[8020,31100],[10000,28100],[5620,27100],[8580,25150]]
-function anchor(i,height,pads=defaultPads){
+function anchor(i,height,pads=defaultPads,city=null,water=i===4){
  const [x,z]=pads[i]
  let best,loss=Infinity
  for(let a=-550;a<=550;a+=50)for(let b=-550;b<=550;b+=50){
   const u=x+a,v=z+b,h=height(u,v)
-  if(i===4?h>3.2:h<7)continue
+  if(!Number.isFinite(h)||(water?h>3.2:h<7))continue
+  if(city?.collide?.([u,h+4,v],water?12:32))continue
   const tilt=max(...[-44,44].flatMap(m=>[-44,44].map(n=>abs(height(u+m,v+n)-h))))
   const score=tilt+.003*h+.003*hypot(a,b)
-  if(score<loss){best=[u,h+(i===4?1:4),v];loss=score}
+  if(score<loss){best=[u,h+(water?1:4),v];loss=score}
  }
- if(!best)throw Error('Missing game terrain for encounter '+i)
  return best
 }
 const live=e=>e.hp>0&&e.active
-export const valid=(w,e)=>w.role==='通用'||(w.role==='反舰'?e.kind===4:w.role==='空空'?e.air:!e.air)
-export function setup(s,scenario,level,height){
+export function valid(w,e){
+ if(!w||!e)return false
+ if(w.mode==='gun')return true
+ if(w.role==='空空')return e.air===true
+ if(e.air)return false
+ if(w.role==='反舰')return e.kind===4
+ return w.role==='对地'&&(w.type!=='ground'||e.kind!==4)
+}
+export function setup(s,scenario,level,height,city=null){
  const bt=getRegion(s.region||0).battle
  const b=s.battle={level,scenario,center:bt.center,hp:100,score:0,kills:0,ammo:racks[s.craft],slot:0,
   enemies:[],shots:[],effects:[],plumes:[],cool:[],lock:0,flare:0,guard:0,damage:0,feedback:'',timer:0,queue:0,serial:0,lastHit:-10}
- s.m={...s.m,name:sorties[scenario]};s.points=[];s.index=0;s.bank=0;s.yaw=s.craft===3?-PI/2:PI-.13
+ s.m={...s.m,name:bt.inland&&scenario===2?'地面突击':sorties[scenario]};s.points=[];s.index=0;s.bank=0;s.yaw=s.craft===3?-PI/2:PI-.13
  s.pos=(s.craft===3?bt.startAc130:bt.start).slice();s.auto=true;s.autoUsed=true;s.deice=true;s.intro=0
  s.agl=s.pos[1]-height(s.pos[0],s.pos[2]);s.warning=''
  function add(kind,name,pos,hp,air=false){
@@ -55,7 +77,23 @@ export function setup(s,scenario,level,height){
  }
  const [ax0,az0]=bt.airOrigin
  if(scenario!==2)airframes.forEach((name,i)=>add(i+5,name,[ax0+((i*1131)%3600)-i*604,1180+(i%3)*214,az0+672*i],[74,34,88,82,54,66][i],true))
- if(scenario!==1)groundTypes.forEach((name,i)=>add(i,name,anchor(i,height,bt.pads),[84,120,108,90,96][i]))
+ if(scenario!==1)groundTypes.forEach((name,i)=>{
+  const sea=i===4&&!bt.inland
+  let pos=anchor(i,height,bt.pads,city,sea),kind=i
+  if(i===4&&(!sea||!pos)){
+   kind=3;name='后备营地'
+   if(sea)pos=anchor(i,height,bt.pads,city,false)
+  }
+  // A bad optional location must never abort the entire sortie.
+  if(!pos)return
+  add(kind,name,pos,[84,120,108,90,96][i])
+  if(kind===4){
+   const boat=b.enemies.at(-1)
+   boat.radius=[105,50,20].find(r=>Array.from({length:32},(_,k)=>k*PI/16)
+    .every(a=>height(pos[0]+r*cos(a),pos[2]+r*sin(a))<=3.2))||0
+  }
+ })
+ if(!b.enemies.length)throw Error('No available encounter sites')
  waves(b);select(s,b.enemies.find(live))
 }
 function waves(b){
@@ -64,10 +102,10 @@ function waves(b){
   e.active=true;e.wait=3+1.7*n;e.cover=0;n++
  }
 }
-function select(s,e){
+function select(s,e,initial=true){
  const b=s.battle
- b.target=e;b.lock=0
- if(!e)return
+ b.target=e;b.lock=0;b.queue=0;b.reason=null
+ if(!e||!initial)return
  if(!valid(b.ammo[b.slot],e)||(!e.air&&b.ammo[b.slot].role==='通用'&&s.craft!==3)){
   const ix=b.ammo.findIndex(w=>valid(w,e)&&w.role!=='通用')
   b.slot=ix<0?b.ammo.findIndex(w=>valid(w,e)):ix
@@ -80,18 +118,17 @@ export function command(s,cmd,sound){
  if(cmd==='target'){
   b.impact=null
   const rest=b.enemies.filter(live)
-  select(s,rest[(rest.indexOf(b.target)+1)%rest.length])
+  select(s,rest[(rest.indexOf(b.target)+1)%rest.length],false)
+  b.timer=0
  }else if(cmd==='weapon'){
   b.slot=(b.slot+1)%b.ammo.length;b.lock=0
+  b.queue=0;b.impact=null
   const w=b.ammo[b.slot]
-  if(b.target&&(!valid(w,b.target)||distance(s.pos,b.target.pos)>w.range)){
-   const matches=b.enemies.filter(v=>live(v)&&valid(w,v))
-   matches.sort((a,c)=>distance(a.pos,s.pos)-distance(c.pos,s.pos))
-   if(matches.length){b.target=matches[0];b.impact=null}
-  }
+  b.reason=check(s,b,w,b.target)
+  say(b,w.name+' · '+w.label+(w.pace?' · '+(w.range/1000).toFixed(1)+' km':''),1.15)
  }else if(cmd==='decoy'&&b.flare<=0){
   b.flare=[3.5,5,6.5][b.level];b.guard=3.6;sound('flare')
-  for(const q of b.shots)if(q.hostile)q.miss=true
+  for(const q of b.shots)if(q.hostile&&q.mode==='missile')q.miss=true
   // Real 3D physical magnesium flare decoy salvo (Angel Wing dual-fan on AC-130J)
   // Uses realistic high-speed forward momentum + wide lateral/downward ejection so flares bloom dramatically in frame!
   const angel=s.craft===3,count=angel?20:s.craft>=5?16:14
@@ -120,10 +157,15 @@ export function command(s,cmd,sound){
   }
   b.effects.push({id:b.serial++,pos:s.pos.slice(),kind:'flare',salvo,life:3.6,age:0})
   say(b,'干扰已释放')
- }else if(cmd==='fire')b.queue=2.5
+ }else if(cmd==='fire')b.queue=b.ammo[b.slot].mode==='missile'?1.55:.22
 }
 // The flight assistant follows a game orbit. Pitch and roll inputs release it.
 export function patrol(s){
+ // A slow helicopter circling the map centre can stay out of gun range indefinitely.
+ const b=s.battle,foe=b?.target
+ if(s.craft===1&&foe?.air&&b.ammo[b.slot].mode==='gun'&&distance(s.pos,foe.pos)>1350){
+  return [foe.pos[0],max(1360,foe.pos[1]),foe.pos[2]]
+ }
  const [cx,cz]=s.battle?.center||[7400,27700]
  const x=s.pos[0]-cx,z=s.pos[2]-cz,r=hypot(x,z)||1
  const a=atan2(z,x)-clamp(1250/r,.22,.89)
@@ -132,8 +174,8 @@ export function patrol(s){
 }
 function check(s,b,w,e){
  if(!e||!live(e)||b.impact?.until>s.elapsed)return '搜索中'
- if(!valid(w,e))return '切换武器'
- if(e.cover>0&&w.mode==='missile')return '目标干扰中'
+ if(!valid(w,e))return w.role==='空空'?'仅限空中目标':w.role==='反舰'?'仅限舰船':e.air?'不能对空':'仅限陆地目标'
+ if(e.cover>0&&w.type==='radar')return '目标干扰中'
  const d=distance(s.pos,e.pos)
  if(d>w.range)return '距离过远'
  if(!s.auto){
@@ -144,29 +186,53 @@ function check(s,b,w,e){
  }
  return ''
 }
+function fireGun(s,e,w,hostile=false,miss=false){
+ const b=s.battle,id=b.serial++,carrier=hostile?e:s
+ let mount
+ if(hostile){
+  const ports=redGuns[e.kind-5]
+  mount=e.air?ports[id%ports.length]:e.kind===4?[0,7,-22]:[id%2?24.2:-24.2,9,-22.5]
+ }else mount=muzzle(s,'gun')
+ const source=station(carrier,mount)
+ const local=hostile?[0,0,-1]:bore(s,mount)
+ const dir=station(carrier,mount.map((v,i)=>v+local[i])).map((x,i)=>x-source[i])
+ const state=roundState(source,carrier,dir,s.groundWind||0,hostile?s:s.auto?e:null,miss)
+ if(!hostile)b.recoil={power:.22,age:0,mode:'gun',id}
+ b.effects.push({id,kind:'muzzle',pos:source,mount,dir:state.dir,emitter:hostile?e:null,
+  age:0,life:hostile?.16:.58,mode:'gun',hostile})
+ b.shots.push({id,weapon:w,source,pos:source.slice(),mount,hostile,miss,free:true,age:0,
+  mode:'gun',power:w.power,duration:7,trail:[],...state})
+}
+function hurt(s,b,q,t,sound){
+ b.hp=max(0,b.hp-q.power);b.damage=.48;b.lastHit=t;sound('hit')
+ if(!b.hp&&!s.done)s.fail='机体损毁'
+}
 function launchFree(s,w){
+ if(w.mode==='gun')return fireGun(s,null,w)
+ if(w.mode==='missile')return
  const b=s.battle,id=b.serial++,side=id%2?1:-1
- const gun=w.mode==='gun',heavy=w.mode==='shell'
- const mount=gun||heavy?muzzle(s,w.mode):s.craft===1?[side*1.83,-.57,-1]:s.craft===2?[side*.74,-.86,0]:[side*2.36,-.5,.25]
+ const heavy=w.mode==='shell'
+ const mount=heavy?muzzle(s,w.mode):s.craft===1?[side*1.83,-.57,-1]:s.craft===2?[side*.74,-.86,0]:[side*2.36,-.5,.25]
  const source=station(s,mount)
- const tip=gun||heavy?mount:muzzle(s,'gun')
- const localDir=gun||heavy?bore(s,tip):[0,0,-1]
+ const tip=heavy?mount:muzzle(s,'gun')
+ const localDir=heavy?bore(s,tip):[0,0,-1]
  const origin=station(s,tip)
  const wDir=station(s,tip.map((v,i)=>v+localDir[i])).map((v,i)=>v-origin[i])
  const wLen=hypot(...wDir)||1
  const dir=wDir.map(v=>v/wLen)
- const reach=min(w.range,gun||heavy?3400:5200)
+ const reach=min(w.range,heavy?3400:5200)
  const dest=source.map((v,i)=>v+dir[i]*reach)
- const duration=clamp(reach/(gun?5600:w.mode==='missile'?2600:2100),gun?.18:.55,gun?.72:2.6)
- const motor=w.mode==='missile'||w.mode==='rocket'
- const plume=motor?{id,hostile:false,small:w.mode==='rocket',samples:[{p:source,t:s.elapsed}],last:s.elapsed}:null
+ const duration=clamp(reach/2100,.55,2.6)
+ const motor=w.mode==='rocket'
+ const plume=motor?{id,hostile:false,small:true,samples:[{p:source,t:s.elapsed}],last:s.elapsed}:null
  if(plume)b.plumes.push(plume)
- b.recoil={power:heavy?1:w.mode==='missile'?.55:w.mode==='rocket'?.35:.22,age:0,mode:w.mode,id}
+ b.recoil={power:heavy?1:w.mode==='rocket'?.35:.22,age:0,mode:w.mode,id}
  if(w.mode!=='bomb')b.effects.push({id,kind:'muzzle',pos:source,mount,dir,emitter:null,
-  age:0,life:gun?.58:heavy?.92:.58,mode:w.mode,hostile:false})
- b.shots.push({id,plume,mount,source,pos:source.slice(),end:dest,target:null,hostile:false,miss:false,free:true,age:0,duration,mode:w.mode,power:w.power,trail:[]})
+  age:0,life:heavy?.92:.58,mode:w.mode,hostile:false})
+ b.shots.push({id,weapon:w,plume,mount,source,pos:source.slice(),end:dest,target:null,hostile:false,miss:false,free:true,age:0,duration,mode:w.mode,power:w.power,trail:[]})
 }
 function impactEnemy(s,b,v,q,t,l,sound,cityOps){
+ if(q.hostile||!valid(q.weapon,v))return
  v.hp=max(0,v.hp-q.power*(q.mode==='gun'&&v.air&&s.craft===3?.32:1))
  const style=v.air?'air':['flak','battery','fuel','camp','water'][v.kind]
  const vel=v.air?[sin(v.heading)*145,0,-cos(v.heading)*145]:[0,0,0]
@@ -197,7 +263,10 @@ function impactEnemy(s,b,v,q,t,l,sound,cityOps){
  if(v===b.target){
   b.impact={pos:spiral?v.pos:v.pos.slice(),until:s.elapsed+(spiral?2.4:.6)}
   const next=b.enemies.filter(live)
-  if(next.length)select(s,next.sort((a,c)=>distance(a.pos,s.pos)-distance(c.pos,s.pos))[0])
+  if(next.length){
+   const same=next.filter(e=>valid(b.ammo[b.slot],e))
+   select(s,(same.length?same:next).sort((a,c)=>distance(a.pos,s.pos)-distance(c.pos,s.pos))[0],false)
+  }
   else select(s,null)
  }
  if(b.kills===b.enemies.length&&!s.fail){
@@ -207,29 +276,27 @@ function impactEnemy(s,b,v,q,t,l,sound,cityOps){
  }
 }
 function launch(s,e,w,hostile,miss=false){
+ if(!hostile&&!valid(w,e))return
+ if(w.mode==='gun')return fireGun(s,e,w,hostile,miss)
  const b=s.battle,id=b.serial++,side=id%2?1:-1
- const gun=w.mode==='gun',p=hostile?e.pos:s.pos
+ const p=hostile?e.pos:s.pos
  let source=p.slice()
  let mount=null
  if(!hostile){
-  mount=gun||w.mode==='shell'?muzzle(s,w.mode):
+  mount=w.mode==='shell'?muzzle(s,w.mode):
    s.craft===1?[side*1.83,-.57,-1]:s.craft===2?[side*.74,-.86,0]:[side*2.36,-.5,.25]
   source=station(s,mount)
- }else if(gun){
-  const ports=redGuns[e.kind-5]
-  mount=e.air?ports[id%ports.length]:e.kind===4?[0,7,-22]:[side*22+side*2.2,9,-22.5]
-  source=station(e,mount)
  }
  const dest=(hostile?s:e).pos
- const d=distance(source,dest),duration=hostile?(gun?1.25:3.5):clamp(d/(gun?6200:w.mode==='missile'?2750:2200),gun?.11:.36,gun?.68:3.35)
+ const d=distance(source,dest),duration=hostile?3.5:w.pace?max(.35,d/w.pace):clamp(d/2200,.36,3.35)
  const motor=w.mode==='missile'||w.mode==='rocket'
- const plume=motor?{id,hostile,small:w.mode==='rocket',samples:[{p:source,t:s.elapsed}],last:s.elapsed}:null
+ const plume=motor?{id,hostile,small:w.mode==='rocket'||w.type==='short',samples:[{p:source,t:s.elapsed}],last:s.elapsed}:null
  if(plume)b.plumes.push(plume)
  const dir=dest.map((v,i)=>(v-source[i])/max(1,d))
  if(!hostile)b.recoil={power:w.mode==='shell'?1:w.mode==='missile'?.55:w.mode==='rocket'?.35:.22,age:0,mode:w.mode,id}
  if(w.mode!=='bomb')b.effects.push({id,kind:'muzzle',pos:source,mount,dir,emitter:hostile?e:null,
-  age:0,life:hostile?.16:gun?.58:w.mode==='shell'?.92:.58,mode:w.mode,hostile})
- b.shots.push({id,plume,mount,source,pos:source.slice(),end:dest.slice(),target:e,hostile,miss,age:0,duration,mode:w.mode,power:w.power,trail:[]})
+  age:0,life:hostile?.16:w.mode==='shell'?.92:.58,mode:w.mode,hostile})
+ b.shots.push({id,weapon:w,plume,mount,source,pos:source.slice(),end:dest.slice(),target:e,hostile,miss,age:0,duration,mode:w.mode,power:w.power,trail:[]})
 }
 export function advance(s,dt,held,height,sound,cityOps=null){
  const b=s.battle,t=s.elapsed,l=b.level
@@ -318,6 +385,7 @@ export function advance(s,dt,held,height,sound,cityOps=null){
  if(b.hp>0&&b.hp<100&&t-(b.lastHit??-10)>4.5)b.hp=min(100,b.hp+dt*2.2)
  for(const e of b.enemies){
   if(!live(e))continue
+  const old=e.pos.slice()
   if(e.air){
    e.cover=(l>0&&e.kind!==6&&(t*1.0+e.id*3)%16<l*.75&&t>5)?1:0
    const i=e.kind-5,agility=[.34,.83,.23,.29,.43,.39][i]
@@ -337,10 +405,12 @@ export function advance(s,dt,held,height,sound,cityOps=null){
     if(t-e.lastTrail>.04){e.trail.push({p:e.pos.slice(),t});if(e.trail.length>30)e.trail.shift();e.lastTrail=t}
    }
   }else if(e.kind===4){
-   e.pos[0]=e.home[0]+cos(.097*t)*105;e.pos[2]=e.home[2]+sin(.097*t)*105;e.heading=PI+.097*t;e.bank=.04*sin(t*1.21)
+   e.pos[0]=e.home[0]+cos(.097*t)*e.radius;e.pos[2]=e.home[2]+sin(.097*t)*e.radius;e.heading=PI+.097*t;e.bank=.04*sin(t*1.21)
   }else e.heading=e.kind<2?bearing(e.pos,s.pos):.45
+  e.motion=e.pos.map((p,i)=>clamp((p-old[i])/max(dt,.00001),-320,320))
   if([2,3,6].includes(e.kind))continue
   const d=distance(e.pos,s.pos)
+  if(e.kind===1&&(s.onGround||s.pos[1]-height(s.pos[0],s.pos[2])<4))continue
   e.wait-=dt*(1+l*.13)
   if(e.wait<=0&&(!e.air||abs(wrap(bearing(e.pos,s.pos)-e.heading))<1.35)&&d<(e.kind===0?3500:7800)){
    const gun=e.kind===0||e.kind===4||e.air&&b.serial%3===2
@@ -350,33 +420,28 @@ export function advance(s,dt,held,height,sound,cityOps=null){
    if(!gun)sound('incoming')
   }
  }
- let w=b.ammo[b.slot],e=b.target,reason=check(s,b,w,e)
- // Smart auto-switch weapon/target on fire if the currently selected slot is incompatible
- if((held||b.queue>0)&&reason==='切换武器'&&e&&live(e)){
-  const ix=b.ammo.findIndex(v=>valid(v,e)&&v.role!=='通用')
-  const pick=ix<0?b.ammo.findIndex(v=>valid(v,e)):ix
-  if(pick>=0){b.slot=pick;w=b.ammo[b.slot];reason=check(s,b,w,e);say(b,'已切换  '+w.name,.85)}
-  else{
-   const alt=b.enemies.filter(v=>live(v)&&valid(w,v)).sort((a,c)=>distance(a.pos,s.pos)-distance(c.pos,s.pos))[0]
-   if(alt){b.target=alt;e=alt;b.impact=null;reason=check(s,b,w,e);say(b,'切换目标  '+e.name,.85)}
-  }
- }
+ const w=b.ammo[b.slot],e=b.target,reason=check(s,b,w,e)
+ // Never fire a different weapon because the selected one cannot engage.
  b.reason=reason
  const prev=b.lock
  if(!reason){
-  b.lock=min(1,b.lock+dt/(w.mode==='gun'?.02:w.mode==='rocket'?.08:.18+.04*l))
+  b.lock=w.lock?min(1,b.lock+dt/(w.lock*(1+.08*l))):1
  }else if(reason==='转向目标'||reason==='目标置于左舷'||reason==='距离过远'){
   b.lock=max(0,b.lock-dt*1.25)
  }else{
   b.lock=0
  }
- if(prev<1&&b.lock===1)sound('locked')
+ if(prev<1&&b.lock===1&&w.mode!=='gun')sound('locked')
  if((held||b.queue>0)&&(b.cool[b.slot]||0)<=t){
   if(e&&live(e)&&!reason&&(b.lock>=1||((w.mode==='gun'||w.mode==='rocket')&&b.lock>=.2))){
    launch(s,e,w,false);sound(w.mode);b.cool[b.slot]=t+w.delay;b.queue=0
+  }else if(w.mode==='missile'||(!valid(w,e)&&w.mode!=='gun')){
+   if(reason){
+    b.queue=0
+    if(b.timer<=0)say(b,reason+' · T 换目标 / R 换武器',.95)
+   }
   }else{
    launchFree(s,w);sound(w.mode);b.cool[b.slot]=t+w.delay;b.queue=0
-   if(reason&&w.mode!=='gun'&&w.mode!=='rocket'&&b.timer<=0)say(b,reason+' · 直射发射',.7)
   }
  }
  b.shots=b.shots.filter(q=>{
@@ -384,33 +449,56 @@ export function advance(s,dt,held,height,sound,cityOps=null){
   q.age+=dt
   const prevPos=q.pos.slice()
   const u=min(1,q.age/q.duration)
-  if(q.hostile&&(b.guard>0||(!s.auto&&u>.42&&(Math.abs(s.g)>2.2||Math.abs(s.bank)>.85))))q.miss=true
-  const dst=q.free||q.miss?q.end:(q.hostile?s:q.target).pos
+  if(q.hostile&&q.mode==='missile'&&(b.guard>0||(!s.auto&&u>.42&&(Math.abs(s.g)>2.2||Math.abs(s.bank)>.85))))q.miss=true
+  if(q.mode==='missile'){
+   if(q.hostile){
+    if(s.onGround||s.pos[1]-height(s.pos[0],s.pos[2])<4)q.miss=true
+   }else if(!q.target||!live(q.target)||!valid(q.weapon,q.target)||q.weapon.type==='radar'&&q.target.cover>0){
+    return false
+   }
+  }
   if(!q.trail.length||distance(q.pos,q.trail.at(-1))>18){
    q.trail.push(q.pos.slice());if(q.trail.length>8)q.trail.shift()
   }
-  // Ease the visible launch off the rail without changing hit times or damage.
-  const eased=u*u*(1.87-.87*u)
-  const progress=q.plume?(q.hostile?eased:eased*.78+u*.22):u
-  for(let i=0;i<3;i++)q.pos[i]=q.source[i]+(dst[i]-q.source[i])*progress
-  if(!q.free)q.pos[1]+=(q.mode==='gun'?0:q.mode==='bomb'?90:Math.min(250,90*q.duration))*sin(progress*PI)
-  // Keep the release clear of the fuselage and arc back to the original endpoint.
-  if(q.plume&&!q.hostile&&!q.free){
-   const span=(q.mode==='rocket'?15:46)*(1-Math.exp(-q.age*5))*sin(PI*(1-u)*.5)
-   const heading=bearing(q.source,q.end),hand=q.mount[0]<0?-1:1
-   q.pos[0]+=span*hand*cos(heading);q.pos[2]+=span*hand*sin(heading)
-   q.pos[1]-=min(1,q.age*22)*Math.exp(-q.age*6)*4*(1-u)
-  }
-  if(q.miss)q.pos[0]+=u*120
-  if(q.plume){
-   const trail=q.plume.samples,prev=trail.at(-1)
-   if(u===1||distance(q.pos,prev.p)>max(7,min(1,progress*18)*distance(q.source,q.end)/96)){
-    trail.push({p:q.pos.slice(),t});q.plume.last=t
+  if(q.mode==='gun'){
+   stepRound(q,dt)
+  }else{
+   const dst=q.free||q.miss?q.end:(q.hostile?s:q.target).pos
+   const eased=u*u*(1.87-.87*u)
+   const progress=q.plume?(q.hostile?eased:eased*.78+u*.22):u
+   for(let i=0;i<3;i++)q.pos[i]=q.source[i]+(dst[i]-q.source[i])*progress
+   if(q.weapon.type==='sea'){
+    const cruise=clamp(progress*2.6,0,1)
+    q.pos[1]=dst[1]+(q.source[1]-dst[1])*(1-cruise)**2+17*min(1,(1-progress)*6)*cruise
+   }else if(!q.free)q.pos[1]+=(q.weapon.arc??(q.mode==='bomb'?90:min(250,90*q.duration)))*sin(progress*PI)
+   // Keep the release clear of the fuselage and arc back to the original endpoint.
+   if(q.plume&&!q.hostile&&!q.free){
+    const span=(q.mode==='rocket'?15:q.weapon.type==='short'?12:q.weapon.type==='sea'?22:46)*(1-Math.exp(-q.age*5))*sin(PI*(1-u)*.5)
+    const heading=bearing(q.source,q.end),hand=q.mount[0]<0?-1:1
+    q.pos[0]+=span*hand*cos(heading);q.pos[2]+=span*hand*sin(heading)
+    q.pos[1]-=min(1,q.age*22)*Math.exp(-q.age*6)*4*(1-u)
    }
+   if(q.miss)q.pos[0]+=u*120
+   if(q.mode==='missile'&&q.pos[1]<=height(q.pos[0],q.pos[2])&&u<1)return false
+   if(q.plume){
+    const trail=q.plume.samples,prev=trail.at(-1)
+    if(u===1||distance(q.pos,prev.p)>max(7,min(1,progress*18)*distance(q.source,q.end)/96)){
+     trail.push({p:q.pos.slice(),t});q.plume.last=t
+    }
+   }
+  }
+  if(q.hostile&&q.mode==='gun'){
+   if(q.pos[1]<=height(q.pos[0],q.pos[2])||cityOps?.hitSegment?.(prevPos,q.pos))return false
+   if(contact(prevPos,q.pos,s.pos,15)){
+    hurt(s,b,q,t,sound)
+    return false
+   }
+   return u<1
   }
   if(!q.hostile&&cityOps?.active&&(q.free||!q.target||distance(q.pos,q.target.pos)>75)){
    const bHit=cityOps.hitSegment(prevPos,q.pos)
    if(bHit){
+    if(q.weapon.role==='空空'||q.weapon.role==='反舰')return false
     const dmg=q.power*(q.mode==='gun'?1.45:q.mode==='rocket'?1.5:1.25)
     const res=cityOps.damage(bHit.b,bHit.pos,dmg)
     if(res==='collapse'){
@@ -430,7 +518,8 @@ export function advance(s,dt,held,height,sound,cityOps=null){
    }
   }
   if(q.free){
-   const hit=b.enemies.find(v=>live(v)&&distance(q.pos,v.pos)<(v.air?145:195))
+   const hit=b.enemies.find(v=>live(v)&&valid(q.weapon,v)&&contact(prevPos,q.pos,v.pos,
+    q.mode==='gun'?(v.air?23:v.kind===4?34:40):(v.air?45:56)))
    if(hit){impactEnemy(s,b,hit,q,t,l,sound,cityOps);return false}
    if(q.pos[1]<=height(q.pos[0],q.pos[2])+2){
     const isWater=height(q.pos[0],q.pos[2])<=3.2
@@ -444,14 +533,13 @@ export function advance(s,dt,held,height,sound,cityOps=null){
     }
     return false
    }
-   return u<1
+   return u<1&&(q.mode!=='gun'||q.travel<q.weapon.range)
   }
   if(u<1)return true
   if(q.miss)return false
   if(q.hostile){
-   b.hp=max(0,b.hp-q.power);b.damage=.48;b.lastHit=t;sound('hit')
-   if(!b.hp&&!s.done)s.fail='机体损毁'
-  }else if(live(q.target)){
+   hurt(s,b,q,t,sound)
+  }else if(live(q.target)&&valid(q.weapon,q.target)){
    impactEnemy(s,b,q.target,q,t,l,sound,cityOps)
   }
   return false

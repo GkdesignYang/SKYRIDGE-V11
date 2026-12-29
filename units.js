@@ -214,6 +214,18 @@ export function units({group,loaf,box,foil,tri,quad}){
   missileBody(0,0,0,3.65,.142,0xe8eef2,0x495663,0x1d3f54)
   loaf([[1.78,.11,.11,0],[1.86,.02,.02,0]],0xffaa38,-2.1,12)
  })
+ // Cosmetic class markings and silhouette pieces share the base flight mesh.
+ for(const [key,tone,z,span] of [['short',0xf57a32,-1.02,.52],['radar',0x407598,-.68,.32],
+  ['surface',0x697348,-.98,.37],['ground',0x495347,-.88,.46],['sea',0x256e7d,-.96,.88]]){
+  group('trim-'+key,()=>{
+   const at=(k,d)=>[.149*cos(k*PI/4),.149*sin(k*PI/4),d]
+   for(let k=0;k<8;k++)quad(at(k,z),at(k+1,z),at(k+1,z+.28),at(k,z+.28),tone,.54)
+   for(const side of [-1,1]){
+    const f=key==='short'?-1.1:-.29
+    quad([side*.12,0,f],[side*span,0,f+.19],[side*span,0,f+.38],[side*.12,0,f+.5],tone,.68)
+   }
+  })
+ }
  // Underwing weapon pylons & ordnance racks for all player aircraft ('rack0'..'rack6')
  for(let craft=0;craft<7;craft++)group('rack'+craft,()=>{
   if(craft===1){

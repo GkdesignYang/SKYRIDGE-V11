@@ -446,19 +446,50 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
  hall(15283,18154,32,20,16,4,-.1)
  hall(15305,18336,42,20,19,5,-.1)
  hall(15504,18976,15,13,12,2,-.1)
- // Galaxy SOHO. Oval floor plates and bridges over the shared podium.
- site(28786,26804,194,217,67,(x,y,z)=>{
-  const towers=[[-39,-54,50,43,14],[42,-40,42,50,13],[-46,37,43,48,12],[35,55,46,44,14]]
-  prism(x,y-5,z,102,96,14,32,0xbababc,metal,0,0,.95,1.09)
+ // Galaxy SOHO. Four offset, tapering volumes around a shared courtyard.
+ site(28786,26804,202,218,68,(x,y,z)=>{
+  const towers=[[-40,-51,49,44,14],[43,-43,44,48,13],[-46,39,43,48,12],[38,53,46,46,14]]
+  const white=0xf2f0e6
+  // Leave the courtyard open between the four podiums.
+  rotBox(x,y-4,z,150,4.48,152,-.04,0xc7c6bc)
   for(const [u,v,rx,rz,n] of towers){
-   for(let i=0;i<n;i++){
-    const a=i/n,t=1-.28*a*a,h=y+9+i*4.1
-    prism(x+u,h,z+v,t,t-.015,3.35,20,0x7395ad,glass,0,0,rx,rz)
-    prism(x+u,h+3.35,z+v,t+.026,t+.016,.82,20,0xf3efea,stone,0,0,rx,rz)
+   const point=(h,r,j)=>{
+    const t=j*PI/16,f=Math.max(0,h/(9+n*4.1))
+    const scale=r*(1.09-.11*Math.min(1,f*3)-.25*f*f)
+    const a=t+.09*S(t*2+f)
+    const dx=rx*C(a)*scale,dz=rz*S(a)*scale
+    return [x+u*(1+.09*f)+dx+.12*dz,y+h,z+v+dz-.08*dx]
    }
-   dome(x+u,y+9+4.1*n,z+v,rx*.4,rz*.4,1.2,16,3,0xa0bdc7,glass)
+   const loop=(h,r)=>Array.from({length:32},(_,j)=>point(h,r,j))
+   const top=9+4.1*n
+   for(let i=-2;i<n;i++){
+    const h=9+4.1*i
+    loftRings([loop(i===-2?-4:h,.977),loop(h+3.23,.977)],0x6e91a2,glass,false)
+    loftRings([loop(h+3.23,.977),loop(h+3.29,1.018),loop(h+4.06,1.018),loop(h+4.1,.977)],white,stone,false)
+   }
+   loftRings([loop(top,.977),loop(top,.58),loop(top-1.3,.56)],0xdadad4,stone,false)
+   loftRings([loop(top-1.3,.56),loop(top+.45,.31),loop(top+1,.02)],0x799dac,metal,true)
+   for(let j=0;j<32;j+=2){
+    beam(point(top-1.27,.56,j),point(top+1,.02,j),.17,ivory,metal)
+    beam(point(.5,.983,j),point(8.25,.98,j),.38,white,stone)
+   }
   }
-  for(const j of [-1,1])for(const h of [19,35])rotBox(x+j*41,y+h,z,12,4,54,-.08,ivory)
+  for(const [a,b,h,bend] of [[0,1,17,9],[2,3,25,-10],[0,2,33,8],[1,3,21,-7],[1,3,42,9],[0,1,37,-6]]){
+   const [u,v]=towers[a],[dx,dz]=[towers[b][0]-u,towers[b][1]-v]
+   const len=hypot(dx,dz)
+   function at(i,k,H){
+    const t=.25+i/16,s=bend*S(PI*t)+k*(1+.42*C(PI*t*2)**2)
+    return [x+u+dx*t-s*dz/len,y+h+H+.63*S(PI*t),z+v+dz*t+s*dx/len]
+   }
+   for(let i=0;i<8;i++){
+    quad(at(i,-5,4),at(i,5,4),at(i+1,5,4),at(i+1,-5,4),white)
+    quad(at(i,-5,0),at(i,5,0),at(i+1,5,0),at(i+1,-5,0),ivory)
+    for(const k of [-5,5]){
+     quad(at(i,k,0),at(i,k,4),at(i+1,k,4),at(i+1,k,0),0x86a7b9,glass)
+     for(const H of [0,4])beam(at(i,k,H),at(i+1,k,H),.45,white)
+    }
+   }
+  }
  })
  buildDecks()
  expandBeijing({beginBldg,endBldg,gAt,rotBox,prism,beam,dome,quad,tri})

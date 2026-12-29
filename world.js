@@ -17,6 +17,7 @@ export function axes(a,p=0,b=0){
  return [add(mul(r,C(b)),mul(u,-S(b))),add(mul(u,C(b)),mul(r,S(b))),f]
 }
 const place=(org,ax,x,y,z)=>add(org,add(mul(ax[0],x),add(mul(ax[1],y),mul(ax[2],-z))))
+const silhouettes={short:[.78,.78,.79],radar:[1,1,1],surface:[.93,.93,.61],ground:[1.48,1.48,.81],sea:[1.64,1.64,1.27]}
 const maxVortex=(s,rain,mist)=>Math.max(clamp((Math.abs(s.g||1)-1.65)/2.2,0,1),clamp((Math.abs(s.alpha||0)-.09)/.14,0,1),rain*.62,mist*.48)
 const expShock=(age,dist,scale=1)=>Math.exp(-age*6.2)*scale*.011/(1+dist/420)
 export async function world(canvas,progress){
@@ -363,8 +364,12 @@ export async function world(canvas,progress){
    for(const foe of s.battle.enemies)if((foe.hp&&foe.active)||foe.crashing)
     draw('unit'+foe.kind,foe.pos,axes(foe.heading,foe.pitch,foe.bank))
    for(const q of s.battle.shots)if(q.mode==='missile'){
-    const [x,y,z]=sub(q.pos,q.source)
-    draw('round',q.pos,axes(Math.atan2(x,-z),Math.atan2(y,Math.hypot(x,z))))
+    const [x,y,z]=sub(q.pos,q.trail.at(-1)||q.source)
+    const frame=axes(Math.atan2(x,-z),Math.atan2(y,Math.hypot(x,z)))
+    const type=q.weapon?.type,scale=silhouettes[type]
+    if(scale)for(let k=0;k<3;k++)frame[k]=mul(frame[k],scale[k])
+    draw('round',q.pos,frame)
+    if(scale)draw('trim-'+type,q.pos,frame)
    }
   }
   if(cam===0||cam===3){

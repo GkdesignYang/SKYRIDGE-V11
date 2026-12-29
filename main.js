@@ -156,18 +156,40 @@ async function switchRegion(nextId,missionId=0,spot=-1,reopenPanel=''){
   switching=false;el('load').hidden=true
  }
 }
-function reset(id=s.id,craft=s.craft,spot=id===s.id?s.spot:-1){
+function reset(id=s.id,craft=s.craft,spot=id===s.id?s.spot:-1,prepared=null){
  movie=0;chapter=-1;game.classList.remove('cinema')
  w.prepare(craft,()=>{dirty=true}).then(()=>{dirty=true}).catch(()=>{
   if(s.craft===craft){dirty=true;toast(craft===4?'座舱贴图未载入，保留 IDF 仪表':'机型仪表载入失败，使用通用仪表')}
  })
  w.cityOps?.reset()
- let mode=s.mode;s=create(id,mode,craft,spot,region);s.cam=0;s.agl=Math.max(0,s.pos[1]-w.ground(s.pos[0],s.pos[2])-2);active=false
+ let mode=s.mode;s=prepared||create(id,mode,craft,spot,region);s.cam=0;s.agl=Math.max(0,s.pos[1]-w.ground(s.pos[0],s.pos[2])-2);active=false
  setText('toast','');close();audio.mix(s,false);scale=w.fast()?1.14:Math.min(.72,Math.sqrt(403000/(innerWidth*innerHeight)));frames=total=0
+}
+// Build a complete mission before closing the setup panel.
+function engage(task=scenario,level=difficulty){
+ if(switching)return
+ const next=create(4,s.mode,s.craft,-1,region)
+ next.sky=s.sky;next.weather=conditions(next.sky)
+ try{
+  setup(next,task,level,w.ground,w.cityOps)
+ }catch(err){
+  console.error(err)
+  show('sortie')
+  const status=document.createElement('p')
+  status.setAttribute('role','alert')
+  status.textContent='该区域未能生成目标，请切换空域或选择空中截击。'
+  body.prepend(status)
+  return
+ }
+ reset(4,next.craft,-1,next)
+ go()
 }
 function go(){
  if(!w||running())return
- if(s.done||s.fail){if(s.battle){const {scenario,level}=s.battle,sky=s.sky;reset(4,s.craft,-1);s.sky=sky;s.weather=conditions(sky);setup(s,scenario,level,w.ground)}else reset()}
+ if(s.done||s.fail){
+  if(s.battle)return engage(s.battle.scenario,s.battle.level)
+  reset()
+ }
  const start=!active
  if(start)s.focusDisplay=null
  active=true;close();lastStart=performance.now();document.activeElement?.blur?.()
@@ -193,14 +215,15 @@ function show(id,back=''){
  const seg=(title,k,arr,v)=>'<div class="settings"><span>'+title+'</span><div>'+arr.map((x,i)=>btn(k+i,(k==='sky'?weatherIcon(i):'')+x,v===i?'on':'')).join('')+'</div></div>'
  let html=''
  if(id==='sortie'){
-  const brief=['依次清除 6 个空中目标和 5 个海陆目标。','拦截 6 架分批出现的飞机，苏-31 为无武装特技靶机。','清除高射炮、防空导弹、储油中心、集结地与巡逻艇。']
+  const inland=regions[region].battle.inland
+  const brief=['清除 6 个空中目标和 5 个'+(inland?'地面':'海陆')+'目标。','拦截 6 架分批出现的飞机，苏-31 为无武装特技靶机。','清除高射炮、防空导弹、储油中心、集结地与'+(inland?'后备营地。':'巡逻艇。')]
   html='<p class="brief">'+types[s.craft]+'　'+(s.craft===3?'空中炮艇 · 左舷双炮':fleet[s.craft].name)+'　/　'+regions[region].shortName+'　/　'+skies[s.sky]+'　/　无限弹药<br>炮口位置　'+guns[s.craft].name+'</p>'+
-  '<div class="arsenal">'+racks[s.craft].map(w=>'<div><b>'+w.name+'</b><span>'+w.role+' · '+({missile:'导弹',gun:'机炮',bomb:'制导弹药',shell:'侧射火炮',rocket:'火箭弹'})[w.mode]+'</span></div>').join('')+'</div>'+
+  '<div class="arsenal">'+racks[s.craft].map(w=>'<div><b>'+w.name+'</b><span>'+w.label+(w.pace?' · '+(w.range/1000).toFixed(1)+' km · '+(w.lock*(1+.08*difficulty)).toFixed(2)+' s 锁定':w.mode==='gun'?' · 自由弹道':w.mode==='bomb'?' · 航弹':'')+'</span></div>').join('')+'</div>'+
   seg('作战空域','region',regions.map(r=>r.shortName),region)+
-  seg('任务','sort',sorties,scenario)+'<p>'+brief[scenario]+'</p>'+seg('战斗难度','diff',levels,difficulty)+
+  seg('任务','sort',inland?[sorties[0],sorties[1],'地面突击']:sorties,scenario)+'<p>'+brief[scenario]+'</p>'+seg('战斗难度','diff',levels,difficulty)+
   '<p>'+['敌方攻击较慢，干扰恢复更快。','敌机加强反击，注意来袭警告。','更多敌机同时进场，敌方伤害更高，干扰恢复较慢。'][difficulty]+'</p>'+
   btn('engage','开始战斗　→','primary combatLaunch')+
-  '<p>默认辅助巡航并自动锁定。按住空格开火，T 换目标，R 换武器，K 释放干扰，P 暂停。H 切换巡航和手动，手动时需自行转向。炮艇手动开炮时让目标位于左侧。</p>'
+  '<p>导弹锁定后才能发射，机炮可自由射击。按住空格开火，T 换目标，R 换武器，K 释放干扰，P 暂停。H 切换巡航和手动，手动时需自行转向。炮艇手动开炮时让目标位于左侧。</p>'
  }
  if(id==='mission'){
   const reg=regions[region]
@@ -221,7 +244,7 @@ function show(id,back=''){
  if(id==='help'){
   html='<p>沿金色标记飞行，进入航点 630 米范围即可通过。偏离航线时可打开地图，也可用自动驾驶返回航线。</p>'
   if(s.craft===1)html+='<p>直升机模式下，X 切换悬停，摇杆上下改变高度，左右倾斜转弯。解除驻车后将油门推过一半可离地。</p>'
-  if(s.battle)html='<p>空格按住开火，T 切目标，R 切武器，K 释放干扰。H 开关巡航。辅助模式自动跟踪，手动模式需调整方向。炮艇手动使用火炮时向左舷瞄准。</p>'
+  if(s.battle)html='<p>空格按住开火，T 切目标，R 切武器，K 释放干扰。H 开关巡航。导弹需匹配目标并锁定。机炮受重力、风和空气阻力影响，手动时须自行瞄准。炮艇手动使用火炮时向左舷瞄准。</p>'
   for(let [name,key] of [[s.craft===1?'上升 / 下降':'升降舵（抬头 / 低头）','↑ ↓'],[s.craft===1?'向左 / 向右侧倾':'副翼滚转（左 / 右倾）','← →'],[s.craft===1?'尾桨转向（左 / 右偏航）':'尾翼舵转向（左 / 右偏航）','A D Q E'],['加 / 减油门','W S'],['临时加力 / 减速','Shift B'],['切换视角 / 地图','C N'],s.craft===1?['自动驾驶 / 悬停 / 除冰','H X I']:['自动驾驶 / 起落架 / 除冰','H G I'],['暂停 / 继续',s.battle?'P':'P Space'],['切换天气（含摄影模式）','Y'],['摄影模式','V'],['静音 / 全屏','M F']])html+=row(name,key.split(' ').map(q=>'<kbd>'+q+'</kbd>').join(''))
   html+='<p>选机页展示街机模式下的游戏实测值。加速为 5 秒全推力增加的时速，倾侧为满杆半秒后的角度，转向为三成横向输入 2 秒后的航向变化。初始速度为固定翼 504 km/h，直升机 194 km/h。</p>'
   html+='<p>'+(s.craft===1?'':'选择喷气机进入「自由飞行」，持续按 ↑ 或向上推住摇杆可完成筋斗。')+'按 V 进入摄影模式，拖动日照滑杆可改变光线角度。按住画面拖动可向四周观察，松手回正。鼠标滚轮调节追尾距离。触屏用左侧滑杆调整油门，右侧摇杆上推抬头，建议横屏。</p><p>座舱使用虚构游戏开关。点击导航屏规划航线，点击姿态或动力屏实时放大，再点收起。点击顶部状态屏切换自动驾驶。选「冷舱起飞」，按亮灯顺序启动，解除刹车后加油门，看到提示时抬头。黄昏着陆时，控制下沉速度、保持机翼平稳，接地后自动刹车。</p>'+btn('back','返回','primary')
@@ -342,11 +365,7 @@ function action(k){
   if(k.startsWith('sort'))scenario=+k.slice(4);else difficulty=+k.slice(4)
   return show('sortie',previous)
  }
- if(k==='engage'){
-  const sky=s.sky
-  reset(4,s.craft,-1);s.sky=sky;s.weather=conditions(sky)
-  setup(s,scenario,difficulty,w.ground);return go()
- }
+ if(k==='engage')return engage()
  if(k.startsWith('pick')&&inHangar())return pick(+k.slice(4))
  if(k.startsWith('spot'))return reset(4,s.craft,+k.slice(4))
  if(k==='hangar'){s.focusDisplay=null;s.tilt=s.orbit=0;s.cam=0;refresh();dirty=true;return}
@@ -413,6 +432,7 @@ addEventListener('keydown',e=>{
  }
  if(k==='KeyV'&&!panel&&!movie&&!e.repeat){e.preventDefault();photo();return}
  if(movie&&!panel){e.preventDefault();if(k==='Space'||k==='Escape')skip();else if(k==='KeyP')show('pause');return}
+ if(panel==='sortie'&&k==='Enter'&&!e.repeat&&e.target.tagName!=='BUTTON'){e.preventDefault();action('engage');return}
  if(panel){if((k==='Escape'||k==='KeyP'||k==='Space')&&!e.repeat){e.preventDefault();if(panel==='result')return;if(k==='Space'&&panel==='pause')go();else back()}return}
  if(inHangar()&&['ArrowLeft','ArrowRight'].includes(k)){
   e.preventDefault();if(!e.repeat)pick((s.craft+(k==='ArrowLeft'?fleet.length-1:1))%fleet.length);return
@@ -420,7 +440,7 @@ addEventListener('keydown',e=>{
  if(inHangar()&&k==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)go();return}
  if(s.battle&&running()){
   const key={Space:'fire',KeyJ:'fire',Enter:'fire',KeyT:'target',KeyR:'weapon',KeyK:'decoy'}[k]||(e.key===' '?'fire':'')
-  if(key){e.preventDefault();action(key);held[k||'Space']=true;return}
+  if(key){e.preventDefault();if(!e.repeat)action(key);held[k||'Space']=true;return}
  }
  if(k==='Space'&&e.target.tagName==='BUTTON')return
  if(k in keymap){e.preventDefault();if(!e.repeat)action(keymap[k]);return}
@@ -505,7 +525,7 @@ function tick(now){
    const controls=input();if(s.stage===3&&dt>0){
     let n=Math.max(1,Math.ceil(dt*80));for(let i=0;i<n;i++){
      air(s,dt/n,controls,w.ground,flag,w.cityOps?.collide)
-     if(s.battle)advance(s,dt/n,held.Space||held.KeyJ||held.fire,w.ground,audio.sound,w.cityOps)
+     if(s.battle)advance(s,dt/n,held.Space||held.KeyJ||held.Enter||held.fire,w.ground,audio.sound,w.cityOps)
     }
     w.cityOps?.step(dt)
    }
@@ -536,12 +556,16 @@ function tick(now){
 async function boot(){
  try{
   w=await world(scene,v=>setText('loading',v))
-  if(new URLSearchParams(location.search).get('city')==='beijing'){
-   const spot=new URLSearchParams(location.search).get('spot')
+  const query=new URLSearchParams(location.search)
+  if(query.get('city')==='beijing'){
+   const spot=query.get('spot')
    await switchRegion(4,4,Math.max(0,regions[4].landscapes.findIndex(m=>m.key===spot)))
    if(region!==4)reset(0)
   }else reset(0)
+  const combat=query.get('combat')==='1'
+  if(combat&&query.get('craft')==='j11')pick(6)
   tick(performance.now());el('load').hidden=true
+  if(combat)show('sortie')
  }catch(error){console.error(error);setText('loading',error.message==='SKYRIDGE V10 asset mismatch'?'文件版本不一致，请完整更新 V10 并强制刷新':'加载失败，请检查网络并刷新页面');el('load').onclick=()=>location.reload()}
 }
 boot()

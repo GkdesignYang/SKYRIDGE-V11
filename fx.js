@@ -106,6 +106,21 @@ export function ordnanceFX(sheet){
  }
  // Ballistic tracers with crisp hot core, outer halo, and thin cordite vapor wake
  function gun(q,s){
+  if(q.velocity){
+   // Draw the last physical samples rather than a line tethered to the plane.
+   const [x,y,z]=project(q.pos)
+   if(z<.35)return
+   const size=unit*(q.hostile?1.08:1.4),heat=q.hostile?'#ff532b':'#ffad39'
+   let X=x,Y=y
+   for(let i=q.trail.length-1;i>=max(0,q.trail.length-4);i--){
+    const [tx,ty,tz]=project(q.trail[i])
+    if(tz<.35||hypot(tx-X,ty-Y)>max(W,H))break
+    streak(tx,ty,X,Y,size,heat,(1-(q.trail.length-1-i)*.25)*.92)
+    X=tx;Y=ty
+   }
+   dot(x,y,size*3.1,'#fff7df',heat,.82)
+   return
+  }
   const u=q.age/q.duration,heavy=q.mode==='shell'
   let start=barrel(q,s)
   const inside=!q.hostile&&(s.cam===1||s.cam===2)
@@ -210,7 +225,7 @@ export function ordnanceFX(sheet){
   if(q.mode==='bomb'){dot(x,y,3.2*unit,'#ffe894','#804a1e');return}
   const prev=q.trail.at(-2)||q.source,[X,Y,Z]=project(prev)
   const a=Z>.3?atan2(Y-y,X-x):PI*.5
-  const size=(q.mode==='rocket'?.72:1.06)*min(H*.028,unit*(q.hostile?4.6:6.4)+focal*.76/z)
+  const size=(q.mode==='rocket'?.72:q.weapon?.type==='short'?.85:q.weapon?.type==='sea'?1.42:1.06)*min(H*.028,unit*(q.hostile?4.6:6.4)+focal*.76/z)
   const len=size*(5.8+.75*sin(q.age*84)+.45*sin(q.age*149))*min(1,.56+hypot(Y-y,X-x)/13)
   ctx.save();ctx.translate(x,y);ctx.rotate(a)
   const projected=min(1,hypot(Y-y,X-x)/24),body=size*projected*min(4.4,2.3+420/z)
@@ -226,7 +241,7 @@ export function ordnanceFX(sheet){
     ctx.beginPath();ctx.moveTo(-.06,.18*side);ctx.lineTo(0,.74*side)
     ctx.lineTo(-.14,.74*side);ctx.lineTo(-.28,.18*side);ctx.fill()
    }
-   ctx.fillStyle='#ffa915';ctx.fillRect(-.72,-.22,.06,.44)
+   ctx.fillStyle=q.weapon?.tint||'#ffa915';ctx.fillRect(-.72,-.22,.06,.44)
    ctx.restore()
   }
   ctx.globalCompositeOperation='lighter'

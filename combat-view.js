@@ -1,4 +1,4 @@
-import {distance,levels} from './battle.js'
+import {distance,levels,valid} from './battle.js'
 const {min,max,cos,sin,PI}=Math,tau=2*PI
 const cyan='#73ffe0',red='#ff6b56',gold='#ffd277'
 function stroke(p,x,y,X,Y,color,width=1.8){
@@ -58,7 +58,7 @@ export function markers(p,s,w,W,H){
    stroke(p,x-21,y+r+9,x-21+42*e.hp/e.max,y+r+9,red,3)
   }
   text(e.name+'   '+(d/1000).toFixed(1)+' km',x,y-r-13,c)
-  const msg=b.reason||(b.lock>=1?'已锁定':'锁定中')
+  const msg=b.reason||(b.ammo[b.slot].mode==='gun'?(s.auto?'辅助瞄准':'自由射击'):b.lock>=1?'已锁定':'锁定中')
   text(msg,x,y+r+(away?29:24),c)
  }
  if(e&&W>690&&H>480&&w.identify){
@@ -83,5 +83,5 @@ export function markers(p,s,w,W,H){
 export function readout(s){
  const b=s.battle,w=b.ammo[b.slot],wait=max(0,(b.cool[b.slot]||0)-s.elapsed)
  return [levels[b.level]+'  ·  '+b.kills+'/'+b.enemies.length+'   |   机体 '+Math.ceil(b.hp)+'%',
- w.name+'   ∞',b.flare>0?b.flare.toFixed(1)+'s':'干扰',wait>0?wait.toFixed(1):(!b.reason&&b.lock>=1)?'开火':'直射']
+ w.name+' · '+(w.pace?w.label:'∞'),b.flare>0?b.flare.toFixed(1)+'s':'干扰',wait>0?wait.toFixed(1):w.mode==='gun'?'开火':!valid(w,b.target)?'禁射':w.pace?(b.reason?'禁射':b.lock>=1?'发射':'锁定中'):!b.reason&&b.lock>=1?'开火':'直射']
 }
