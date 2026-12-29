@@ -14,20 +14,31 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
  }
  // CITIC Tower. A concave profile, rounded square plan and flared lantern.
  site(31620,27674,80,80,528,(x,y,z)=>{
-  const level=[[0,39],[25,37.8],[90,34.8],[183,30.4],[263,28.4],[335,28.3],[410,29.8],[470,32.7],[505,34],[528,34.6]]
-  const rings=level.map(([h,r])=>Array.from({length:32},(_,i)=>{
-   const t=i*PI/16,s=v=>Math.sign(v)*Math.pow(abs(v),.31)*r
-   return [x+s(C(t)),y+h,z+s(S(t))]
-  }))
-  loftRings(rings,0x89b2c4,glass,true,0xa5b9c2)
-  for(let k=1;k<rings.length;k++)for(let j=0;j<32;j+=2)beam(rings[k-1][j],rings[k][j],.51,0xcbdbe0,metal)
-  for(let j=0;j<32;j++){
-   const a=rings[9][j],b=rings[9][(j+1)%32]
-   const inner=p=>[x+(p[0]-x)*.88,p[1]-5,z+(p[2]-z)*.88]
-   quad(a,b,inner(b),inner(a),0xf2f5f3,metal)
+  // KPF profile: 78 m base, 54 m waist and a 69 m flared crown.
+  const levels=[[0,39],[22,37.6],[85,34],[150,30.8],[210,28.4],[270,27.2],[310,27],[360,27.45],[415,28.9],[463,31],[496,32.8],[516,33.85],[528,34.5]]
+  const ring=([h,r])=>Array.from({length:48},(_,i)=>{
+   const a=i*PI/24,f=t=>Math.sign(t)*abs(t)**.32*r
+   return [x+f(C(a)),y+h,z+f(S(a))]
+  })
+  const rings=levels.map(ring)
+  loftRings(rings.slice(0,-1),0x9bbecb,glass,true,0x718897)
+  loftRings(rings.slice(-2),0xbed9e6,glass,false)
+  const lip=rings.at(-1),inner=ring([524,30]),well=ring([516,29])
+  loftRings([lip,inner,well],0xe0e6ea,metal,false)
+  for(let j=0;j<48;j++){
+   const next=(j+1)%48
+   for(let i=1;i<rings.length;i++){
+    beam(rings[i-1][j],rings[i][j],i>10?.49:.25,0xcadce2,metal)
+    if(i%2===0||i===11)beam(rings[i][j],rings[i][next],i===12?.82:.32,0xcfdee3,metal)
+   }
+   beam(inner[j],inner[next],.5,ivory,metal)
   }
-  for(const i of [1,3,5,7,9])for(let j=0;j<32;j++)beam(rings[i][j],rings[i][(j+1)%32],i===9?1.2:.54,0xccdfec,metal)
-  chamferBox(x,y-5,z,81,28,80,8,0,0x78939e,glass)
+  chamferBox(x,y-5,z,81,80,28,8,0,0x78939e,glass)
+  for(let i=0;i<4;i++){
+   const a=PI*i/2
+   rotBox(x+40*C(a),y+9,z+40*S(a),9,1,32,a,0xdce2df,metal)
+   for(const j of [-1,1])beam([x+39*C(a)-17*j*S(a),y,z+39*S(a)+17*j*C(a)],[x+37*C(a)-28*j*S(a),y+24,z+37*S(a)+28*j*C(a)],.8,ivory,metal)
+  }
   for(const u of [-23,23])beacon(x+u,y+528,z,1.5)
  })
  // CCTV: two inclined prisms joined by a cantilever, with a diagonal shell.
@@ -38,11 +49,17 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
    const ring=([u,h,v])=>[[-w,-d],[w,-d],[w,d],[-w,d]].map(([dx,dz])=>pt(u+dx,h,v+dz))
    const A=ring(a),B=ring(b)
    loftRings([A,B],col,glass,true,0xafbec2)
+   if(a[1]>100){
+    quad(...A,0x475961,metal)
+    for(let i=0;i<4;i++)beam(A[i],A[(i+1)%4],1.12,0xbac6cd,metal)
+    for(let i=0;i<2;i++)beam(A[i],A[i+2],.88,0xadbbc1,metal)
+   }
    for(let side=0;side<4;side++){
     const t=(side+1)%4
     const row=(i,f)=>A[i].map((q,j)=>q+(B[i][j]-q)*f)
     beam(A[side],B[side],.85,0x475966,metal)
-    const n=Math.ceil((b[1]-a[1])/27)
+    const n=Math.ceil((b[1]-a[1])/22)
+    for(let k=1;k<n;k++)beam(row(side,k/n),row(t,k/n),.46,0x87a4ac,metal)
     for(let k=0;k<n;k++){
      beam(row(side,k/n),row(t,(k+1)/n),.92,0x43576a,metal)
      beam(row(t,k/n),row(side,(k+1)/n),.92,0x43576a,metal)
@@ -51,14 +68,60 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
   }
   shell([-46,11,33],[-19,234,35],24,24,0x698699)
   shell([43,11,-41],[43,211,-14],24,26,0x758fa2)
-  shell([22,188,35],[22,234,35],44,24,0x748c9e)
+  shell([18,188,35],[18,234,35],49,24,0x748c9e)
   shell([43,179,9],[43,211,9],24,48,0x7b97a8)
  })
  for(const [x,z,w,h] of [[30951,27667,55,330],[31140,27672,53,296]]){
   site(x,z,w,w,h,(x,y,z)=>{
-   modernSkyscraper(x,y-6,z,w,h-3,w,-.03,0x7197af,0xa7bcc9,0)
-   for(const t of [-1,1])for(const u of [-1,1])rotBox(x+t*(w/2-4),y,z+u*(w/2-4),3,h-8,3,0,0xc0cdd2,metal)
+   // Separate the recessed office bands and the louvred crowns of IIIA and IIIB.
+   const east=h<300,a=-.03,edge=east?0x94aebb:0xbed0d7
+   const pt=(u,v,H)=>[x+u*C(a)-v*S(a),y+H,z+u*S(a)+v*C(a)]
+   const floors=east?[-5,23,101,182,246,276,h]:[-5,19,112,193,256,305,h]
+   for(let i=0;i<6;i++){
+    const width=w*(east?[1,.99,.97,.95,.9,.78]:[1,.98,.97,.95,.91,.84])[i]
+    const r=width/2,lo=floors[i],hi=floors[i+1]
+    chamferBox(x,y+lo,z,width,width,hi-lo,4,a,i===5?0x627987:east?0x8eb7c6:0x728ba2,glass,0x8b979d)
+    chamferBox(x,y+hi-2,z,width+.6,width+.6,2,4,a,edge,metal)
+    for(const side of [-1,1])for(let j=-4;j<=4;j++){
+     const u=j*(r-4)/4
+     if(i<5&&j%2&&!east)continue
+     for(const [dx,dz] of [[side*r,u],[u,side*r]])beam(pt(dx,dz,lo),pt(dx,dz,hi),i===5?.58:abs(j)===4?.72:.3,edge,metal)
+    }
+    if(i===5)for(let H=lo+3;H<hi-2;H+=3.6)
+     for(const side of [-1,1]){
+      beam(pt(-r+4,r*side,H),pt(r-4,r*side,H),.51,ivory,metal)
+      beam(pt(r*side,-r+4,H),pt(r*side,r-4,H),.51,ivory,metal)
+     }
+   }
    beacon(x,y+h,z,1.5)
+  })
+ }
+
+ // Broad footprints are podiums. Fit the upper volumes inside their outlines.
+ site(31387,27193,172,64,159,(x,y,z)=>{
+  const a=.145
+  const pt=(u,v,h)=>[x+C(a)*u-S(a)*v,y+h,z+S(a)*u+C(a)*v]
+  const profile=[[-84,25],[-70,42],[-39,48],[-31,139],[6,159],[34,151],[42,61],[78,28]]
+  for(let i=1;i<profile.length;i++){
+   const [u,h]=profile[i-1],[v,k]=profile[i]
+   quad(pt(u,-21,h),pt(u,21,h),pt(v,21,k),pt(v,-21,k),0xb5b8b6,metal)
+   for(const side of [-21,21]){
+    quad(pt(u,side,24),pt(v,side,24),pt(v,side,k),pt(u,side,h),i===3||i===6?0x888e92:0x839eae,glass)
+    beam(pt(u,side,h),pt(v,side,k),1.1,0xdfddd4,metal)
+   }
+   for(let j=-20;j<=20;j+=4)beam(pt(u,j,h),pt(v,j,k),.32,0xe1dfd6,metal)
+  }
+  for(const v of [-21,21])for(let j=-25;j<=31;j+=4)
+   beam(pt(j,v,45),pt(j,v,139),.49,0xd6d3c9,metal)
+ },.145)
+ for(const [x,z,w,d,h] of [[31610,27744,76,52,176],[31791,28073,90,59,155]]){
+  site(x,z,w,d,h,(x,y,z)=>{
+   chamferBox(x,y+22,z,w,d,h-33,5,0,0x7b9eb0,glass,0xaebfc2)
+   chamferBox(x,y+h-11,z,w-9,d-8,11,5,0,0x91adba,glass,0xbec4c4)
+   for(const k of [-1,1]){
+    for(let i=-3;i<=3;i++)rotBox(x+i*(w-12)/6,y+26,z+k*d/2,.84,h-37,.9,0,ivory,metal)
+    for(let i=-2;i<=2;i++)rotBox(x+k*w/2,y+26,z+i*(d-12)/4,.84,h-37,.9,0,ivory,metal)
+   }
   })
  }
 
@@ -72,9 +135,39 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
     const u=i*w*.089,v=side*d*.45
     prism(x+C(a)*u-S(a)*v,y+base,z+S(a)*u+C(a)*v,.59,.54,b*.47,7,0xc03a21,stone)
    }
-   palaceRoof(x,y+base+b*.4,z,w,d,b*.27,a,tiles,0xf5c873)
+   function roof(level,W,D,H){
+    const p=(u,v,h)=>[x+C(a)*u-S(a)*v,y+level+h,z+S(a)*u+C(a)*v]
+    const span=Math.max(W*.12,(W-D)*.5)
+    const profile=(t,f,side)=>{
+     const w=W*.57*(1-t)+span*t,d=D*.57*(1-t)+.35*t
+     const h=H*(.4*t+.6*t*t+.17*(1-t)*f**6)
+     return side%2?p(side===1?w:-w,side===1?d*f:-d*f,h):p(side===0?w*f:-w*f,side===0?-d:d,h)
+    }
+    const rings=[0,.28,.62,1].map(t=>Array.from({length:40},(_,i)=>profile(t,(i%10)*.2-1,Math.floor(i/10))))
+    loftRings(rings,tiles,.35,true,0xf8c26a)
+    for(let j=0;j<40;j++){
+     beam(rings[0][j],rings[0][(j+1)%40],.26,0xf2bf63,metal)
+     if(j%10===0)for(let k=1;k<4;k++)beam(rings[k-1][j],rings[k][j],.35,0xfbd071,metal)
+    }
+    rotBox(x,y+level+H-.25,z,span*2+.9,.8,1.1,a,0xf7bf53,metal)
+    for(const sign of [-1,1]){
+     beam(p(sign*span,0,H),p(sign*(span+.72),0,H+1.2),.49,0xf3b843,metal)
+     for(let j=-4;j<=4;j++){
+      const col=p(j*W*.09,sign*D*.45,-.9)
+      rotBox(...col,W*.055,1,D*.13,a,0x246458,stone)
+     }
+    }
+   }
+   roof(base+b*.4,w,d,b*.27)
    rotBox(x,y+base+b*.51,z,w*.76,b*.19,d*.66,a,0x286463,stone)
-   palaceRoof(x,y+base+b*.655,z,w*.89,d*.86,b*.345,a,tiles,0xf9cd71)
+   roof(base+b*.655,w*.89,d*.86,b*.345)
+   for(const side of [-1,1]){
+    const step=base>9?0:8
+    for(let j=1;j<=step;j++){
+     const v=side*(d*.63+j*.75)
+     rotBox(x-S(a)*v,y-1,z+C(a)*v,w*.31,1+base*(9-j)/8,1,a,ivory)
+    }
+   }
   },a)
  }
  // Tiananmen, Duanmen and the five central Jinshui crossings.
@@ -111,7 +204,25 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
  }
  hall(25719,27186,65,37,35,8)
  site(25718,27130,87,201,8,(x,y,z)=>{
-  for(let i=0;i<3;i++)rotBox(x,y-4+2*i,z,87-8*i,6,194-6*i,axis,ivory,stone)
+  const at=(a,h,b)=>[x+C(axis)*a-S(axis)*b,y+h,z+S(axis)*a+C(axis)*b]
+  for(let i=0;i<3;i++){
+   const w=87-8*i,d=194-6*i,h=2+i*2
+   rotBox(x,y-4+2*i,z,w,6,d,axis,ivory,stone)
+   for(const side of [-1,1]){
+    for(let j=-15;j<=15;j++){
+     const v=j*5.9
+     if(Math.abs(v)<7||Math.abs(Math.abs(v)-56)<7)continue
+     const u=side*(w/2-.5)
+     rotBox(...at(u,h,v),.55,1.3,.55,axis,ivory)
+     rotBox(...at(u,h+.83,v+2.95),.28,.38,6,axis,ivory)
+    }
+    for(const a of [-24,24])rotBox(...at(a,h+.72,side*(d/2-.5)),w/2-10,.49,.55,axis,ivory)
+   }
+  }
+  for(let i=0;i<18;i++){
+   const v=102-i*.82
+   for(const u of [-13,0,13])rotBox(...at(u,-1,v),9,1.2+i*.34,1,axis,0xdcd9cd)
+  }
  })
  hall(25717,27114,24,24,25,7)
  hall(25714,27062,57,34,29,7)
@@ -143,18 +254,29 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
  })
  // National Centre for the Performing Arts.
  site(25102,28580,213,144,47,(x,y,z)=>{
-  dome(x,y-2,z,106,72,49,56,16,0xb2bdc3,metal)
-  dome(x,y-2,z,30,73,50,32,12,0x86b3c0,glass)
-  for(let i=1;i<12;i++){
-   const t=i*PI/24
-   for(let j=0;j<48;j++){
-    const p=k=>[x+106*C(t)*C(k*PI/24),y-2+49*S(t),z+72*C(t)*S(k*PI/24)]
-    beam(p(j),p(j+1),.14,0x8f9ea4,metal)
-   }
+  // A single ellipsoid avoids z-fighting between titanium and glass shells.
+  const pt=(j,k)=>{
+   const t=j*PI/40,a=k*PI/48
+   return [x+106*C(t)*C(a),y-2+49*S(t),z+72*C(t)*S(a)]
+  }
+  for(let j=0;j<20;j++)for(let k=0;k<96;k++){
+   const a=pt(j,k),b=pt(j,k+1),c=pt(j+1,k+1),d=pt(j+1,k)
+   const window=Math.abs((k%48)+.5-24)<6+5*(j/20)**2
+   if(j===19)tri(a,d,b,window?0x7da4b4:0xb0bcc3,metal)
+   else quad(a,d,c,b,window?0x7199a7:0xb0bcc3,metal)
+   if(j%2===0)beam(a,b,.13,0x798a95,metal)
+   if(window||k%4===0)beam(a,d,window?.21:.12,window?0xc7d6de:0x8e9fa7,metal)
   }
  })
  // Temple of Heaven and the circular mound.
  site(27063,30923,94,94,38,(x,y,z)=>{
+  // Paved court and paths between the existing side halls.
+  prism(x,y-2,z,65,65,2.35,64,0xb7afa1,stone)
+  rotBox(x+4,y-2,z+67,111,2.45,75,axis,0xbab3a5,stone)
+  for(const side of [-1,1]){
+   rotBox(x+4+side*6,y+.46,z+77,.7,.09,63,axis,ivory)
+   rotBox(x+side*51,y+.37,z+1,19,.15,7,axis,ivory)
+  }
   for(let i=0;i<3;i++)prism(x,y-3+i*2,z,45-i*6,45-i*6,5,48,ivory,stone)
   prism(x,y+6,z,14,13,21,32,0xa83829,stone)
   for(let i=0;i<24;i++)prism(x+14*C(i*PI/12),y+6,z+14*S(i*PI/12),.48,.48,9,6,verm,stone)
@@ -164,8 +286,53 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
    prism(x,h+1.5,z,r*.8,i===2?1:r*.4,i===2?6:4,40,0x1d4d88,.35)
    prism(x,h-.35,z,r,r,.38,40,0xe5ae50,metal)
   }
+  for(let k=0;k<3;k++){
+   const r=44-k*6,h=y+2+k*2
+   for(let j=0;j<96;j++){
+    const a=j*PI/48,b=a+PI/48
+    if(j%12<1||j%12>10)continue
+    prism(x+r*C(a),h,z+r*S(a),.29,.23,1.55,5,ivory,stone)
+    beam([x+r*C(a),h+1.2,z+r*S(a)],[x+r*C(b),h+1.2,z+r*S(b)],.2,ivory)
+   }
+   for(let j=0;j<8;j++){
+    const a=PI*j/4
+    for(let i=0;i<6;i++)rotBox(x+(r+2-i)*C(a),h-2,z+(r+2-i)*S(a),1.2,.34*(i+1),5,a,ivory)
+   }
+   const roof=17-k*3
+   for(let j=0;j<24;j++){
+    const a=j*PI/12
+    const pt=(r,b)=>[x+r*C(a),y+14+k*7+b,z+r*S(a)]
+    beam(pt(roof,0),pt(roof*.8,1.5),.11,0x6397bd)
+    beam(pt(roof*.8,1.5),pt(k===2?1:roof*.4,k===2?7.5:5.5),.11,0x6397bd)
+   }
+  }
   prism(x,y+35,z,1.5,.15,3,12,gold,metal)
  })
+ // Match the orientation of the four halls around the prayer terrace.
+ for(const [x,z,w,d,a,eave,rise] of [
+  [27120.73,30991,48.2,16.47,1.55,8.4,4.35],[27016,30995.34,48.9,15.92,1.55,8.4,4.21],
+  [27069.36,31027,41.44,19.11,3.09,8.4,5.05],[27062.8,30845.51,35.34,14.87,3.11,7.9,3.93]
+ ]){
+  site(x,z,w,d,eave+rise+.45,(x,y,z)=>{
+   const pt=(u,h,v)=>[x+C(a)*u-S(a)*v,y+h,z+S(a)*u+C(a)*v]
+   rotBox(x,y-.9,z,w+2,2.2,d+2,a,0xcac3b5)
+   rotBox(x,y+eave+rise-.15,z,w*.66,.53,.78,a,0x567896,metal)
+   for(const side of [-1,1]){
+    const v=side*d*.52
+    rotBox(...pt(0,eave-1.14,v),w,.95,.8,a,0x21534d,stone)
+    rotBox(...pt(0,eave-.17,v),w+.3,.33,1.3,a,0x426587,stone)
+    for(let j=-5;j<=5;j++){
+     const u=w*j/12
+     rotBox(...pt(u,1.4,v),w/15,5.8,.55,a,0x572b21,stone)
+     rotBox(...pt(u,4.4,v+side*.31),w/18,2.34,.1,a,0x385457,stone)
+     prism(...pt(u-w/24,1.23,v+side*.56),.27,.25,6.26,6,verm,stone)
+    }
+    for(const k of [-1,1]){
+     beam(pt(k*w*.5,eave,v),pt(k*w*.32,eave+rise,.045*d*side),.28,0x6180a2,metal)
+    }
+   }
+  },a)
+ }
  site(27103,31789,75,75,6,(x,y,z)=>{for(let i=0;i<3;i++)prism(x,y-2+i*2,z,36-i*6,36-i*6,4,44,ivory,stone)})
  // White Dagoba, Jingshan pavilions, Summer Palace tower.
  site(25059,26507,26,26,36,(x,y,z)=>{
@@ -190,6 +357,18 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
   loftRings([ring(.87,-.1),ring(.93,.72),ring(.63,.67),ring(.49,.11)],0x974135,stone,false)
   loftRings([ring(.99,.96),ring(.6,.96)],0xc6c9c8,metal,false)
   prism(x,y+.5,z,45,45,1,32,0x568454,stone,0,0,1,1.5)
+  // Athletics oval and terraced seating around the open field.
+  const oval=(r,h)=>Array.from({length:64},(_,i)=>{
+   const a=i*PI/32
+   return [x+r*C(a),y+h,z+r*S(a)+(i<32?35:-35)]
+  })
+  loftRings([oval(46,2),oval(36,2)],0xae5744,stone,false)
+  loftRings([oval(36,1.9)],0x609350,stone,true,0x51864b)
+  for(let j=1;j<6;j++)loftRings([oval(36+j*1.75,2.05),oval(36.17+j*1.75,2.05)],ivory,stone,false)
+  for(let j=0;j<3;j++){
+   const r=.49+.044*j,h=.105+j*.17
+   loftRings([ring(r,h),ring(r+.039,h+.135),ring(r+.045,h+.136)],0xc0624c,stone,false)
+  }
   for(let j=0;j<60;j++){
    const a=j*PI/30
    for(const dir of [-1,1]){
@@ -204,6 +383,21 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
  })
  site(25155,18777,178,178,31,(x,y,z)=>{
   rotBox(x,y-6,z,178,37,178,axis,0x6cb5db,glass,0x88c9ed)
+  // Convex ETFE cushions share irregular seams on each facade.
+  for(let face=0;face<4;face++){
+   const a=axis+face*PI/2
+   const at=(u,h,v)=>[x+u*C(a)-v*S(a),y+h,z+u*S(a)+v*C(a)]
+   const node=(i,j)=>at(-89+i*178/18+(i===0||i===18?0:2*S(91*i+j*31)),j*7.75+(j===0||j===4?0:1.45*C(i*24+j)),89.24)
+   for(let i=0;i<18;i++)for(let j=0;j<4;j++){
+    const rim=[node(i,j),node(i+1,j),node(i+1,j+1),node(i,j+1)]
+    const mid=at(-89+(i+.5)*178/18,(j+.5)*7.75,90.5)
+    for(let k=0;k<4;k++){
+     const p=rim[k],q=rim[(k+1)%4]
+     tri(p,q,mid,[0x70bbd6,0x96c9df,0x5396c0][(i+2*j)%3],metal)
+     if(k<2)beam(p,q,.16,0xc9ebef,metal)
+    }
+   }
+  }
   for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){
    const u=i*10.1+S(j*4+i)*.8,v=j*10.1+C(i*5+j)*.8
    dome(x+u*C(axis)-v*S(axis),y+30.8,z+u*S(axis)+v*C(axis),5.6,5.5,1.25,6,2,(i+j)%3?0x89c9eb:0x61aed8,metal)

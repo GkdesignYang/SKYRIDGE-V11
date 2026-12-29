@@ -1,6 +1,12 @@
-# SKYRIDGE 云脊 V11.4 北京街区与航站楼
+# SKYRIDGE 云脊 V11.5 北京四环建筑
 
 包含七款高精度机型、3D 座舱内构、WebGL 2 HDR PBR 渲染、体积云、实时爆炸光影与全部战斗任务。纯静态 HTML、JavaScript、WebAssembly 与离线资源打包，无需构建、安装依赖或配置 API，解压上传至 GitHub Pages 后即可在 **Windows、macOS、Linux、iOS、Android** 各平台浏览器直接游玩。
+
+## V11.5 北京四环建筑
+
+[国贸](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=cbd) · [故宫](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=axis) · [天坛](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=temple) · [奥林匹克公园](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=olympic) · [国家大剧院](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=opera) · [东三环夜景](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=night)
+
+更新 45,989 个建筑轮廓及楼高分组，细化地标屋顶、立面与裙房，按视野分组渲染。普通楼高为估计值。[覆盖范围和精度](BEIJING.md)
 
 ## V11.4 北京街区与航站楼
 

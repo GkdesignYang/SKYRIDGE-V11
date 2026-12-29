@@ -1,6 +1,6 @@
 // Shared local GIS format. See BEIJING.md, SHANGHAI.md and TAIPEI.md for ODbL data and accuracy.
 const layouts={
- 4:{name:'beijing',X:19456,Z:17920,magic:0x424a4331,count:37250,treeCount:48279,scale:4,standaloneDEM:true},
+ 4:{name:'beijing',X:19456,Z:17920,magic:0x424a4332,count:45989,treeCount:48286,scale:2,bias:10000,standaloneDEM:true},
  2:{name:'shanghai',X:12288,Z:22272,i:440,j:810,magic:0x53484131,count:8229,treeCount:13346},
  3:{name:'taipei',X:25344,Z:28416,i:920,j:1032,magic:0x54504531,count:36567,treeCount:33303}
 }
@@ -11,10 +11,10 @@ export function inCore(x,z,id=3){
  return x>=X&&x<X+W&&z>=Z&&z<Z+D
 }
 export async function loadCore(id=3){
- const layout=layouts[id],prefix='./'+layout.name
- const [response,grid]=await Promise.all([fetch(prefix+'-core.bin'),(async()=>{
+ const layout=layouts[id],rev=id===4?"?v=11.5":"",prefix='./'+layout.name
+ const [response,grid]=await Promise.all([fetch(prefix+'-core.bin'+rev),(async()=>{
    const img=new Image()
-   img.src=prefix+'-grid.png'
+   img.src=prefix+'-grid.png'+rev
    await img.decode()
    if(img.width!==4096||img.height!==(id===4?4096:2048))throw Error('City grid size')
    return img
@@ -33,7 +33,7 @@ export function applyGround({data,layout:{i,j,treeCount,standaloneDEM}},dem){
  for(let z=j;z<j+176;z++)for(let x=i;x<i+328;x++,p+=2)dem[z*2048+x]=data.getUint16(p,true)
 }
 
-export function appendCore({data,layout:{X,Z,treeCount,scale=7,standaloneDEM}},prefix,ground,begin,end){
+export function appendCore({data,layout:{X,Z,treeCount,scale=7,bias=2000,standaloneDEM}},prefix,ground,begin,end){
  const offset=standaloneDEM?0:demBytes
  const count=data.getUint32(4,true),verts=new Float32Array(prefix.length+12*data.getUint32(8,true))
  verts.set(prefix)
@@ -41,15 +41,15 @@ export function appendCore({data,layout:{X,Z,treeCount,scale=7,standaloneDEM}},p
  const u8=()=>data.getUint8(p++),u16=()=>{p+=2;return data.getUint16(p-2,true)}
  const tiles=[{first:0,n:v/12,always:true}]
  const x=new Float64Array(256),z=new Float64Array(256),rings=new Uint8Array(256)
- let nx=0,nz=0,r=0,g=0,b=0,m=0
+ let nx=0,ny=0,nz=0,r=0,g=0,b=0,m=0
  function vertex(a,y,c){
   verts[v++]=a;verts[v++]=y;verts[v++]=c;verts[v++]=0;verts[v++]=0
-  verts[v++]=nx;verts[v++]=m===.35?1:0;verts[v++]=nz
+  verts[v++]=nx;verts[v++]=m===.35?1:ny;verts[v++]=nz
   verts[v++]=r;verts[v++]=g;verts[v++]=b;verts[v++]=m
  }
  function wall(i,j,lo,hi){
   const dx=x[j]-x[i],dz=z[j]-z[i],len=Math.hypot(dx,dz)||1
-  nx=dz/len;nz=-dx/len
+  nx=dz/len;nz=-dx/len;ny=0
   vertex(x[i],lo,z[i]);vertex(x[i],hi,z[i]);vertex(x[j],hi,z[j])
   vertex(x[i],lo,z[i]);vertex(x[j],hi,z[j]);vertex(x[j],lo,z[j])
  }
@@ -65,7 +65,7 @@ export function appendCore({data,layout:{X,Z,treeCount,scale=7,standaloneDEM}},p
   let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity,low=Infinity,high=-Infinity
   let longest=0,angle=0
   for(let i=0;i<n;i++){
-   x[i]=X+(u16()-2000)/scale;z[i]=Z+(u16()-2000)/scale
+   x[i]=X+(u16()-bias)/scale;z[i]=Z+(u16()-bias)/scale
    const y=ground(x[i],z[i])
    low=Math.min(low,y);high=Math.max(high,y)
    minX=Math.min(x[i],minX);maxX=Math.max(x[i],maxX)
@@ -94,6 +94,8 @@ export function appendCore({data,layout:{X,Z,treeCount,scale=7,standaloneDEM}},p
   building.vStart=v
   const glass=(flag&15)===1&&h>27||h>87
   r=glass?color[0]*.68:color[0];g=glass?color[1]*.85:color[1];b=color[2];m=glass?.737:(flag&15)===2&&X===12288?.447:.437
+  const heritage=standaloneDEM&&(flag&15)===3
+  if(heritage)m=.38
   let start=0
   for(let k=0;k<nr;k++){
    const stop=start+rings[k]
@@ -101,9 +103,13 @@ export function appendCore({data,layout:{X,Z,treeCount,scale=7,standaloneDEM}},p
    start=stop
   }
   ;[r,g,b]=top
+  if(heritage){
+   if(cx>26790&&cz>30580){r=.17;g=.32;b=.5}
+   else if(!(flag&128)){r=.46;g=.36;b=.24}
+  }
   for(let i=0;i<indices;i+=3)roof(u8(),u8(),u8(),y)
   if(flag&128){
-   const ox=X+(u16()-2000)/scale,oz=Z+(u16()-2000)/scale,w=u16()/200,d=u16()/200,ang=u16()/100-10,cap=y+u16()/100
+   const ox=X+(u16()-bias)/scale,oz=Z+(u16()-bias)/scale,w=u16()/200,d=u16()/200,ang=u16()/100-10,cap=y+u16()/100
    for(let i=0;i<4;i++){
     const u=i===0||i===3?-w:w,vv=i<2?-d:d
     x[i]=ox+u*Math.cos(ang)-vv*Math.sin(ang);z[i]=oz+u*Math.sin(ang)+vv*Math.cos(ang)
@@ -116,7 +122,9 @@ export function appendCore({data,layout:{X,Z,treeCount,scale=7,standaloneDEM}},p
     for(let i=0;i<4;i++){
      const j=(i+1)%4,[a1,b1]=peak[i],[a2,b2]=peak[j]
      const dx=x[j]-x[i],dz=z[j]-z[i],len=Math.hypot(dx,dz)||1
-     nx=dz/len;nz=-dx/len
+     nx=dz/len;nz=-dx/len;ny=0
+     const pitch=Math.atan2(cap-y,Math.abs((a1-x[i])*nx+(b1-z[i])*nz))
+     ny=Math.cos(pitch);nx*=Math.sin(pitch);nz*=Math.sin(pitch)
      vertex(x[i],y,z[i]);vertex(a1,cap,b1);vertex(a2,cap,b2)
      vertex(x[i],y,z[i]);vertex(a2,cap,b2);vertex(x[j],y,z[j])
     }

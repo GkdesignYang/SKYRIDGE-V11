@@ -1722,15 +1722,16 @@ export function buildRegionCity(regionId, ground, core=null) {
     let tile
     for(const b of buildings){
       if(b.vStart>=fixed.n*12)break
-      if(!b.deck)continue
-      const r=hypot(b.hw,b.hd)+2
-      if(!tile||abs(tile.cx-b.x)>950||abs(tile.cz-b.z)>950){
+      // Keep the software prefix intact. Cull high-detail sites and bridges separately.
+      const r=hypot(b.hw,b.hd)+8
+      if(!tile||tile.deck!==!!b.deck||abs(tile.cx-b.x)>950||abs(tile.cz-b.z)>950){
         if(!tile)fixed.drawN=b.vStart/12
-        tile={first:b.vStart/12,n:0,cx:b.x,cz:b.z,x0:b.x,x1:b.x,z0:b.z,z1:b.z,y:0,tall:false}
+        tile={deck:!!b.deck,first:b.vStart/12,n:0,cx:b.x,cz:b.z,x0:b.x,x1:b.x,z0:b.z,z1:b.z,y:0,tall:false}
         tiles.push(tile)
       }
       tile.x0=min(tile.x0,b.x-r);tile.x1=max(tile.x1,b.x+r)
       tile.z0=min(tile.z0,b.z-r);tile.z1=max(tile.z1,b.z+r)
+      if(!b.deck||b.topY-b.baseY>=56)tile.tall=true
       tile.y=max(tile.y,b.topY);tile.n=(b.vEnd/12)-tile.first
     }
   }
