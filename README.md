@@ -1,6 +1,17 @@
-# SKYRIDGE 云脊 V11.6 战斗与北京建筑更新
+# SKYRIDGE 云脊 V11.7 北京航拍地标与光影
 
 包含七款高精度机型、3D 座舱内构、WebGL 2 HDR PBR 渲染、体积云、实时爆炸光影与全部战斗任务。纯静态 HTML、JavaScript、WebAssembly 与离线资源打包，无需构建、安装依赖或配置 API，解压上传至 GitHub Pages 后即可在 **Windows、macOS、Linux、iOS、Android** 各平台浏览器直接游玩。
+
+## V11.7 北京航拍地标与光影
+
+[午门与内金水河](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=wumen) · [圜丘与回音壁](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=altar) · [德胜门箭楼](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=desheng) · [工体远眺国贸](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=gongti)
+
+- 故宫三大殿的台基、阶梯、重檐、彩画与金水桥进一步细化，老城宫殿屋顶增加起翘和檐下阴影。
+- 天坛补充祈年殿三层蓝瓦圆顶、丹陛桥、皇穹宇、回音壁与圜丘坛。调整树木分布，留出庭院和球场。
+- 更新德胜门箭楼、中国尊的外轮廓与竖向肋条，加入工人体育场及体育馆。工体采用参考照片中的改造前露天看台。
+- 北京 WebGL 2 近景采用 2048 × 2048 方向光深度贴图，随视点和日照更新。玻璃、瓦面和石材分别着色。软件渲染仍使用简化效果。
+
+楼体以已有北京地图数据为基础，局部构件尺寸与色彩根据航拍图估算，未作测绘校准。
 
 ## V11.6 战斗与北京建筑更新
 

@@ -1,6 +1,23 @@
-# 北京空域 · V11.6
+# 北京空域 · V11.7
 
-[直接载入北京](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing)。初始观景点位于国贸西侧。在飞行任务中可切换到长安街、中轴线、首都机场起飞、着陆和自由飞行。另有 18 个观景起点。
+[直接载入北京](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing)。初始观景点位于国贸西侧。在飞行任务中可切换到长安街、中轴线、首都机场起飞、着陆和自由飞行。另有 22 个观景起点。
+
+## V11.7 北京航拍地标与光影
+
+[午门与内金水河](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=wumen) · [圜丘与回音壁](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=altar) · [德胜门箭楼](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=desheng) · [工体远眺国贸](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=beijing&spot=gongti)
+
+- 故宫三大殿的台基、阶梯、重檐、彩画与金水桥进一步细化，老城宫殿屋顶增加起翘和檐下阴影。
+- 天坛补充祈年殿三层蓝瓦圆顶、丹陛桥、皇穹宇、回音壁与圜丘坛。调整树木分布，留出庭院和球场。
+- 更新德胜门箭楼、中国尊的外轮廓与竖向肋条，加入工人体育场及体育馆。工体采用参考照片中的改造前露天看台。
+- 北京 WebGL 2 近景采用 2048 × 2048 方向光深度贴图，随视点和日照更新。玻璃、瓦面和石材分别着色。软件渲染仍使用简化效果。
+
+楼体以已有北京地图数据为基础，局部构件尺寸与色彩根据航拍图估算，未作测绘校准。
+
+### 模型规模与验证范围
+
+北京城市场景包含 4,024,080 个非索引顶点。单份顶点缓冲从约 163 MB 增至 193 MB，另需近景阴影贴图。国贸及相邻街区的 1,030 处屋顶按轮廓生成机房与冷却设备，仅表示体量。工体和德胜门周边补植树带，渲染时按路面、水域与楼体掩膜剔除。
+
+离屏 OpenGL ES 验证覆盖城区模型与着色器。按起始高度和航向检查了 22 条起点前方 3.6 公里的净空。测试不包含各型号手机或桌面浏览器的实机帧率。
 
 ## V11.6 街区细节
 

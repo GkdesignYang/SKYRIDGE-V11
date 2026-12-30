@@ -1,10 +1,11 @@
+import {heritageSites} from './beijing-heritage.js'
 import {expandBeijing} from './beijing-expansion.js'
 import {carriageways} from './beijing-roads.js'
 
 // Beijing, local east/south metres. See BEIJING.md for the projection and data limits.
 export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,palaceRoof,taperedBox,loftRings,chamferBox,quad,tri,beacon,modernSkyscraper}){
  const {sin:S,cos:C,PI,abs,hypot}=Math
- const glass=.737,stone=.38,metal=.86,brick=.437,gold=0xe1a02b,verm=0xad3925,ivory=0xe0d9c8
+ const glass=.737,stone=.38,metal=.86,brick=.437,gold=0xd98834,verm=0xad3925,ivory=0xdbd5c6
  const axis=-.041
  function site(x,z,w,d,h,make,a=0){
   const y=gAt(x,z)
@@ -17,14 +18,22 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
   // KPF profile: 78 m base, 54 m waist and a 69 m flared crown.
   const levels=[[0,39],[22,37.6],[85,34],[150,30.8],[210,28.4],[270,27.2],[310,27],[360,27.45],[415,28.9],[463,31],[496,32.8],[516,33.85],[528,34.5]]
   const ring=([h,r])=>Array.from({length:48},(_,i)=>{
-   const a=i*PI/24,f=t=>Math.sign(t)*abs(t)**.32*r
-   return [x+f(C(a)),y+h,z+f(S(a))]
+   // Resample the rounded square by side so the corner ribs don't bunch together.
+   const a=i*PI/24,scale=r/(abs(C(a))**6+abs(S(a))**6)**(1/6)
+   const crest=h===528?2.3*(1+C(a*4)):0
+   return [x+C(a)*scale,y+h-crest,z+S(a)*scale]
   })
   const rings=levels.map(ring)
   loftRings(rings.slice(0,-1),0x9bbecb,glass,true,0x718897)
   loftRings(rings.slice(-2),0xbed9e6,glass,false)
   const lip=rings.at(-1),inner=ring([524,30]),well=ring([516,29])
   loftRings([lip,inner,well],0xe0e6ea,metal,false)
+  for(const h of [94,207,318,426,490]){
+   const i=levels.findIndex(k=>k[0]>h),[lo,L]=levels[i-1],[hi,H]=levels[i]
+   const r=L+(H-L)*(h-lo)/(hi-lo)
+   loftRings([ring([h,r+.48]),ring([h+3.5,r+.55])],0x465e68,.54,false)
+   loftRings([ring([h+3.5,r+.56]),ring([h+4.2,r+.52])],0xdce1da,metal,false)
+  }
   for(let j=0;j<48;j++){
    const next=(j+1)%48
    for(let i=1;i<rings.length;i++){
@@ -129,7 +138,35 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
  function hall(x,z,w,d,h,base=4,a=axis,tiles=gold){
   site(x,z,w*1.16,d*1.3,h,(x,y,z)=>{
    const b=h-base
-   for(let i=0;i<3;i++)rotBox(x,y-4+i*base/3,z,w*(1.15-i*.04),4+base/3,d*(1.29-i*.075),a,base>9?0x983e30:ivory,stone,ivory)
+   const p=(u,v,H)=>[x+C(a)*u-S(a)*v,y+H,z+S(a)*u+C(a)*v]
+   // A recessed screen behind the colonnade, with painted beams below the tiled eaves.
+   const count=w>60?11:w>35?9:5
+   for(const side of [-1,1]){
+    for(let j=0;j<count;j++){
+     const u=w*.816*((j+.5)/count-.5),bay=.816*w/count
+     rotBox(...p(u,side*d*.403,base+.15),bay*.90,b*.334,.32,a,0x61281e,stone)
+     rotBox(...p(u,side*(d*.403+.20),base+b*.157),bay*.83,b*.129,.13,a,0x2d2923,stone)
+     for(let k=-1;k<=1;k++)rotBox(...p(u+k*bay*.217,side*(d*.403+.29),base+.18),.115,b*.281,.11,a,0xb9492a,stone)
+    }
+    for(const [H,col] of [[.321,0x1c423c],[.355,0x78512c],[.382,0x163634]]){
+     rotBox(...p(0,side*d*.456,base+b*H),w*.96,b*.034,d*.10,a,col,stone)
+    }
+    if(base>=10){
+     const bays=w>64?5:w>=42?3:1
+     for(let k=0;k<bays;k++){
+      const u=(k-(bays-1)/2)*w*.148,r=k===(bays-1)/2?2.45:1.9
+      const v=side*d*.65
+      rotBox(...p(u,v,0),2*r,base*.40,.14,a,0x301e1a,stone)
+      for(let l=0;l<12;l++){
+       const arc=t=>p(u+r*C(t),v,base*.4+r*S(t))
+       tri(p(u,v,base*.4),arc(l*PI/12),arc((l+1)*PI/12),0x301e1a,stone)
+      }
+     }
+    }
+   }
+   const terrace=abs(x-25717)<6&&abs(z-27120)<76
+   if(terrace)rotBox(x,y+5.1,z,w*1.06,base-5.1,d*1.08,a,ivory,stone)
+   else for(let i=0;i<3;i++)rotBox(x,y-4+i*base/3,z,w*(1.15-i*.04),4+base/3,d*(1.29-i*.075),a,base>9?0x983e30:ivory,stone,ivory)
    rotBox(x,y+base,z,w*.83,b*.51,d*.8,a,verm,stone)
    for(const side of [-1,1])for(let i=-5;i<=5;i++){
     const u=i*w*.089,v=side*d*.45
@@ -144,13 +181,25 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
      return side%2?p(side===1?w:-w,side===1?d*f:-d*f,h):p(side===0?w*f:-w*f,side===0?-d:d,h)
     }
     const rings=[0,.28,.62,1].map(t=>Array.from({length:40},(_,i)=>profile(t,(i%10)*.2-1,Math.floor(i/10))))
-    loftRings(rings,tiles,.35,true,0xf8c26a)
+    loftRings(rings,tiles,.351,true,0xf4b257)
+    const edge=rings[0]
+    for(let j=0;j<40;j++){
+     const A=edge[j],B=edge[(j+1)%40]
+     const bottom=([u,v,w])=>[u,v-.45,w]
+     quad(A,B,bottom(B),bottom(A),0x673322,stone)
+     const inside=([u,v,w])=>[x+(u-x)*.63,v-.65,z+(w-z)*.63]
+     quad(bottom(A),bottom(B),inside(B),inside(A),0x523122,stone)
+    }
     for(let j=0;j<40;j++){
      beam(rings[0][j],rings[0][(j+1)%40],.26,0xf2bf63,metal)
      if(j%10===0)for(let k=1;k<4;k++)beam(rings[k-1][j],rings[k][j],.35,0xfbd071,metal)
     }
     rotBox(x,y+level+H-.25,z,span*2+.9,.8,1.1,a,0xf7bf53,metal)
     for(const sign of [-1,1]){
+     for(let j=1;j<=5;j++){
+      const t=j/7,A=profile(.28*t,sign,0)
+      prism(...A,.22,.095,.48+j*.047,5,0xd99741,.351)
+     }
      beam(p(sign*span,0,H),p(sign*(span+.72),0,H+1.2),.49,0xf3b843,metal)
      for(let j=-4;j<=4;j++){
       const col=p(j*W*.09,sign*D*.45,-.9)
@@ -162,7 +211,7 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
    rotBox(x,y+base+b*.51,z,w*.76,b*.19,d*.66,a,0x286463,stone)
    roof(base+b*.655,w*.89,d*.86,b*.345)
    for(const side of [-1,1]){
-    const step=base>9?0:8
+    const step=base>9||terrace?0:8
     for(let j=1;j<=step;j++){
      const v=side*(d*.63+j*.75)
      rotBox(x-S(a)*v,y-1,z+C(a)*v,w*.31,1+base*(9-j)/8,1,a,ivory)
@@ -198,7 +247,15 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
  hall(25735,27574,76,30,37,13)
  for(let side of [-1,1]){
   const x=25735+side*81
-  site(x,27610,25,105,14,(x,y,z)=>rotBox(x,y-4,z,25,18,105,axis,verm,stone,0xba913b))
+  site(x,27610,25,105,20.2,(x,y,z)=>{
+   rotBox(x,y-4,z,25,17,105,axis,verm,stone,ivory)
+   rotBox(x,y+13,z,12,4.3,93,axis,0x6c2922,stone)
+   for(let k=-10;k<=10;k++){
+    const v=k*4.15
+    for(const s of [-1,1])prism(x+v*.041+s*6.6,y+13,z+v,.28,.28,4.35,6,verm,stone)
+   }
+   taperedBox(x,y+17,z,16,93,1.1,85,3.2,axis,gold,.351)
+  })
   hall(x,27650,25,20,26,13)
   hall(x-3,27576,26,21,28,13)
  }
@@ -206,17 +263,26 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
  site(25718,27130,87,201,8,(x,y,z)=>{
   const at=(a,h,b)=>[x+C(axis)*a-S(axis)*b,y+h,z+S(axis)*a+C(axis)*b]
   for(let i=0;i<3;i++){
-   const w=87-8*i,d=194-6*i,h=2+i*2
-   rotBox(x,y-4+2*i,z,w,6,d,axis,ivory,stone)
-   for(const side of [-1,1]){
-    for(let j=-15;j<=15;j++){
-     const v=j*5.9
-     if(Math.abs(v)<7||Math.abs(Math.abs(v)-56)<7)continue
-     const u=side*(w/2-.5)
-     rotBox(...at(u,h,v),.55,1.3,.55,axis,ivory)
-     rotBox(...at(u,h+.83,v+2.95),.28,.38,6,axis,ivory)
+   const w=87-6*i,d=194-6*i,h=2+i*2
+   // Three connected platforms with a narrow waist at Zhonghe Hall.
+   const wing=(v,W,D)=>rotBox(...at(0,2*i-3,v),W,5,D,axis,ivory,stone)
+   wing(0,39-3*i,d)
+   wing(55,w+13,74-i*5)
+   wing(-16,57-5*i,42-i*3)
+   wing(-67,w,59-i*4)
+   for(const [v,W,D] of [[55,w+13,74-i*5],[-16,57-5*i,42-i*3],[-67,w,59-i*4]]){
+    for(const side of [-1,1]){
+     const edge=side*(W/2-.32)
+     for(let j=-4;j<=4;j++){
+      const t=j*D/9
+      if(Math.abs(t)<5)continue
+      rotBox(...at(edge,h,v+t),.48,1.13,.48,axis,ivory)
+      rotBox(...at(edge,h+.73,v+t),.34,.26,D/9,axis,ivory)
+     }
+     for(const k of [-1,1]){
+      rotBox(...at(k*(W*.25+5),h+.54,v+side*(D/2-.24)),W*.5-10,.36,.44,axis,ivory)
+     }
     }
-    for(const a of [-24,24])rotBox(...at(a,h+.72,side*(d/2-.5)),w/2-10,.49,.55,axis,ivory)
    }
   }
   for(let i=0;i<18;i++){
@@ -278,13 +344,28 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
    rotBox(x+side*51,y+.37,z+1,19,.15,7,axis,ivory)
   }
   for(let i=0;i<3;i++)prism(x,y-3+i*2,z,45-i*6,45-i*6,5,48,ivory,stone)
-  prism(x,y+6,z,14,13,21,32,0xa83829,stone)
+  prism(x,y+6,z,12.7,12.7,9,48,0x732c20,stone)
+  for(let i=0;i<24;i++){
+   const a=(i+.5)*PI/12
+   rotBox(x+12.76*C(a),y+6.6,z+12.76*S(a),.22,6.85,2.72,a,0x352421,stone)
+   for(const t of [-.78,0,.78])rotBox(x+12.90*C(a)-t*S(a),y+6.6,z+12.90*S(a)+t*C(a),.17,6.9,.12,a,verm,stone)
+  }
   for(let i=0;i<24;i++)prism(x+14*C(i*PI/12),y+6,z+14*S(i*PI/12),.48,.48,9,6,verm,stone)
   for(let i=0;i<3;i++){
-   const h=y+14+i*7,r=17-i*3
-   prism(x,h,z,r,r*.8,1.5,40,0x24579b,.35)
-   prism(x,h+1.5,z,r*.8,i===2?1:r*.4,i===2?6:4,40,0x1d4d88,.35)
-   prism(x,h-.35,z,r,r,.38,40,0xe5ae50,metal)
+   const h=y+14+i*7,r=18-i*3.3,neck=i===2?.72:r-6.2,rise=i===2?7.25:5.15
+   if(i<2)prism(x,h+rise-.25,z,neck,neck-.22,7.4-rise,64,0x23423e,stone)
+   for(const [off,dr,H,col] of [[-1.14,-2.8,.62,0x22423f],[-.55,-1.38,.34,0x172e38],[-.21,0,.21,0x986433]]){
+    prism(x,h+off,z,r+dr,r+dr,H,64,col,stone)
+   }
+   const ring=t=>Array.from({length:96},(_,j)=>{
+    const a=j*PI/48,R=r-(r-neck)*t
+    return [x+C(a)*R,h+rise*(.38*t+.62*t*t),z+S(a)*R]
+   })
+   const levels=[0,.22,.49,.73,1].map(ring)
+   loftRings(levels,0x2a455b,.351,true,0x263d50)
+   for(let j=0;j<96;j+=2){
+    for(let k=1;k<5;k++)beam(levels[k-1][j],levels[k][j],.063,0x53677b,.351)
+   }
   }
   for(let k=0;k<3;k++){
    const r=44-k*6,h=y+2+k*2
@@ -298,14 +379,9 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
     const a=PI*j/4
     for(let i=0;i<6;i++)rotBox(x+(r+2-i)*C(a),h-2,z+(r+2-i)*S(a),1.2,.34*(i+1),5,a,ivory)
    }
-   const roof=17-k*3
-   for(let j=0;j<24;j++){
-    const a=j*PI/12
-    const pt=(r,b)=>[x+r*C(a),y+14+k*7+b,z+r*S(a)]
-    beam(pt(roof,0),pt(roof*.8,1.5),.11,0x6397bd)
-    beam(pt(roof*.8,1.5),pt(k===2?1:roof*.4,k===2?7.5:5.5),.11,0x6397bd)
-   }
   }
+  prism(x,y+35,z,1.2,1.2,.6,24,0xcb8726,metal)
+  dome(x,y+35.6,z,1.12,1.12,1.4,16,6,0xe7b446,metal)
   prism(x,y+35,z,1.5,.15,3,12,gold,metal)
  })
  // Match the orientation of the four halls around the prayer terrace.
@@ -333,7 +409,7 @@ export function buildBeijing({beginBldg,endBldg,gAt,box,rotBox,prism,beam,dome,p
    }
   },a)
  }
- site(27103,31789,75,75,6,(x,y,z)=>{for(let i=0;i<3;i++)prism(x,y-2+i*2,z,36-i*6,36-i*6,4,44,ivory,stone)})
+ heritageSites({site,rotBox,prism,beam,quad,tri,loftRings,gAt,axis,ivory,stone,metal,verm,gold})
  // White Dagoba, Jingshan pavilions, Summer Palace tower.
  site(25059,26507,26,26,36,(x,y,z)=>{
   prism(x,y-4,z,13,10,13,12,ivory,stone)

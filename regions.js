@@ -218,7 +218,11 @@ export const regions = [
       {name:'双井百环家园',key:'baihuan',start:[31720,230,31050],heading:348,sunAngle:-42,sky:0},
       {name:'世贸天阶',key:'place',start:[29980,180,27261],heading:91,sunAngle:-62,sky:0},
       {name:'首都机场 T2',key:'t2',start:[41480,236,9650],heading:59,sunAngle:-30,sky:0},
-      {name:'首都机场 T3',key:'t3',start:[44440,269,13050],heading:353,sunAngle:-29,sky:0}
+      {name:'首都机场 T3',key:'t3',start:[44440,269,13050],heading:353,sunAngle:-29,sky:0},
+      {name:'午门与内金水河',key:'wumen',start:[25703,148,27198],heading:176,sunAngle:-17,sky:0},
+      {name:'德胜门箭楼',key:'desheng',start:[23918,158,23246],heading:135,sunAngle:47,sky:0},
+      {name:'圜丘与回音壁',key:'altar',start:[27117,180,32108],heading:357,sunAngle:-21,sky:0},
+      {name:'工体远眺国贸',key:'gongti',start:[29450,264,25070],heading:136,sunAngle:-39,sky:0}
     ],
     battle:{inland:true,center:[38500,33800],start:[38500,1200,29300],startAc130:[38500,1200,29900],pads:[[37200,33500],[40000,34600],[39000,33000],[36700,35100],[40500,32600]],airOrigin:[38500,31100]}
   }

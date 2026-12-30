@@ -38,20 +38,32 @@ export function appendCore({data,layout:{X,Z,treeCount,scale=7,bias=2000,standal
  const count=data.getUint32(4,true)
  // Extra Beijing geometry is counted first so damaged buildings, software draw
  // ranges and WebGL uploads all refer to the same contiguous vertex buffer.
- const details=new Uint8Array(count)
+ const details=new Uint8Array(count),plant=new Uint8Array(count)
  let extra=0
  if(standaloneDEM){
   let cursor=12
   for(let a=0;a<count;a++){
    const n=data.getUint8(cursor),rings=data.getUint8(cursor+1),idx=data.getUint16(cursor+2,true)
    const height=data.getUint16(cursor+4,true)*.1,flag=data.getUint8(cursor+6)
+   // 16 eave segments, three roof slopes and a fascia replace the four planar sides.
+   if((flag&143)===131)extra+=360
    cursor+=13+rings
    const east=X+(data.getUint16(cursor,true)-bias)/scale,south=Z+(data.getUint16(cursor+2,true)-bias)/scale
+   if(flag===3&&height>=7&&east>25302&&east<26128&&south>26600&&south<27650){
+    details[a]=3;extra+=390
+   }
    if(n===4&&idx===6&&rings===1&&(flag&15)!==3){
     if(height<=9&&!(flag&128)&&east>22500&&east<28800&&south>24340&&south<30200){
      details[a]=1;extra+=18 // four roof slopes replace two flat triangles
     }else if(height>=40&&(flag&128)){
      details[a]=2;extra+=48 // raised parapet and coping
+    }
+   }
+   if(height>=35&&(flag&128)&&(flag&15)!==3&&east>28400&&south>23600&&south<30700){
+    const cap=cursor+4*n+idx
+    if(Math.min(data.getUint16(cap+4,true),data.getUint16(cap+6,true))>=900){
+     plant[a]=1
+     extra+=90 // three screened plant volumes, five faces each
     }
    }
    cursor+=4*n+idx+((flag&128)?12:0)
@@ -72,9 +84,9 @@ export function appendCore({data,layout:{X,Z,treeCount,scale=7,bias=2000,standal
  function wall(i,j,lo,hi,datum=null){
   const dx=x[j]-x[i],dz=z[j]-z[i],len=Math.hypot(dx,dz)||1
   nx=dz/len;nz=-dx/len;ny=0
-  const local=standaloneDEM&&datum!==null&&len>=3.2&&(m===.437||m===.737)
+  const local=standaloneDEM&&datum!==null&&len>=3.2&&(m===.437||m===.737||m===.353)
   const u=local?4096:0,U=local?u+Math.max(1,Math.round(len/(m===.737?2.55:3.6))):0
-  const levels=local?Math.max(1,Math.round((hi-datum)/(m===.737?3.9:3.1))):0
+  const levels=m===.353?1:local?Math.max(1,Math.round((hi-datum)/(m===.737?3.9:3.1))):0
   const bottom=local?(lo-datum)*levels/Math.max(1,hi-datum):0
   vertex(x[i],lo,z[i],u,bottom);vertex(x[i],hi,z[i],u,levels);vertex(x[j],hi,z[j],U,levels)
   vertex(x[i],lo,z[i],u,bottom);vertex(x[j],hi,z[j],U,levels);vertex(x[j],lo,z[j],U,bottom)
@@ -115,13 +127,33 @@ export function appendCore({data,layout:{X,Z,treeCount,scale=7,bias=2000,standal
    l=Math.min(l,u);q=Math.max(q,u);t=Math.min(t,w);f=Math.max(f,w)
   }
   const cx=((l+q)*c-(t+f)*s)/2,cz=((l+q)*s+(t+f)*c)/2
-  const base=ground(cx,cz),y=Math.max(base+h,high+.5)
+  const barbican=standaloneDEM&&((Math.abs(cx-24230)<1&&Math.abs(cz-23575.5)<1)||(Math.abs(cx-24231.5)<1&&Math.abs(cz-23559.5)<1))
+  // The Imperial Vault has its own circular shell. Retain the GIS footprint under its plinth.
+  const vault=standaloneDEM&&flag===131&&Math.abs(cx-27089)<1&&Math.abs(cz-31490)<1
+  const base=ground(cx,cz),y=barbican?62:vault?base+1.3:Math.max(base+h,high+.5)
   const building=begin(cx,cz,(q-l)/2,(f-t)/2,angle,Math.min(base,low),y,70+h)
   building.vStart=v
   const glass=(flag&15)===1&&h>27||h>87
   r=glass?color[0]*.68:color[0];g=glass?color[1]*.85:color[1];b=color[2];m=glass?.737:(flag&15)===2&&X===12288?.447:.437
   const heritage=standaloneDEM&&(flag&15)===3
-  if(heritage)m=.38
+  if(standaloneDEM&&!heritage){
+   // One stable tint per footprint. Glazing ranges from steel blue to dark teal.
+   const tone=Math.sin(cx*.173+cz*.067)*.5+.5
+   if(glass){
+    r*=.56+.56*tone;g*=.75+.32*tone;b*=.84+.17*tone
+   }else{
+    const brick=h>13&&tone<.24
+    r*=brick?.92:.81+.22*tone;g*=brick?.72:.84+.16*tone;b*=brick?.66:.91+.08*tone
+   }
+   const roofTone=.76+.23*(.5+.5*Math.sin(cz*.68+cx*.337))
+   for(let i=0;i<3;i++)top[i]*=roofTone
+  }
+  if(barbican){m=.354;r=.38;g=.368;b=.34}
+  if(heritage){
+   m=(flag&128)||details[a]===3?.353:.38
+   const drift=.94+.09*Math.sin(cx*1.3+cz*.82)
+   r=.65*drift;g=.225*drift;b=.153*drift
+  }
   let start=0
   for(let k=0;k<nr;k++){
    const stop=start+rings[k]
@@ -169,33 +201,66 @@ export function appendCore({data,layout:{X,Z,treeCount,scale=7,bias=2000,standal
    }
    ;[r,g,b]=top
   }
-  if(flag&128){
-   const ox=X+(u16()-bias)/scale,oz=Z+(u16()-bias)/scale,w=u16()/200,d=u16()/200,ang=u16()/100-10,cap=y+u16()/100
+  if((flag&128)||details[a]===3){
+   const fitted=details[a]===3
+   const ox=fitted?cx:X+(u16()-bias)/scale,oz=fitted?cz:Z+(u16()-bias)/scale
+   const w=fitted?(q-l)*.5:u16()/(vault?400:200),d=fitted?(f-t)*.5:u16()/(vault?400:200)
+   const ang=fitted?angle:u16()/100-10,cap=fitted?y+Math.min(5.7,Math.min(w,d)*.47):y+u16()/100
    for(let i=0;i<4;i++){
     const u=i===0||i===3?-w:w,vv=i<2?-d:d
     x[i]=ox+u*Math.cos(ang)-vv*Math.sin(ang);z[i]=oz+u*Math.sin(ang)+vv*Math.cos(ang)
    }
-   if((flag&15)===3){
-    // Palace courtyards carry a hipped roof aligned with the local grid.
-    const ridge=i=>[ox+(x[i]-ox)*(w>d?.64:.09),oz+(z[i]-oz)*(d>w?.64:.09)]
-    const peak=[0,1,2,3].map(ridge)
-    m=.38
-    for(let i=0;i<4;i++){
-     const j=(i+1)%4,[a1,b1]=peak[i],[a2,b2]=peak[j]
-     const dx=x[j]-x[i],dz=z[j]-z[i],len=Math.hypot(dx,dz)||1
-     nx=dz/len;nz=-dx/len;ny=0
-     const pitch=Math.atan2(cap-y,Math.abs((a1-x[i])*nx+(b1-z[i])*nz))
-     ny=Math.cos(pitch);nx*=Math.sin(pitch);nz*=Math.sin(pitch)
-     vertex(x[i],y,z[i]);vertex(a1,cap,b1);vertex(a2,cap,b2)
-     vertex(x[i],y,z[i]);vertex(a2,cap,b2);vertex(x[j],y,z[j])
+   if(standaloneDEM&&(flag&15)===3){
+    // Beijing: turned eaves with a shadowed timber fascia, oriented along each GIS cap.
+    const eave=Math.min(.89,Math.min(w,d)*.20),rise=cap-y
+    const point=(i,t)=>{
+     const k=Math.floor(i/4)%4,u=i%4*.5-1
+     const sx=k===0?u:k===1?1:k===2?-u:-1,sz=k===0?-1:k===1?u:k===2?1:-u
+     const U=sx*((w+eave)*(1-t)+Math.max(.10,w-d*.76)*t)
+     const V=sz*((d+eave)*(1-t)+Math.max(.10,d-w*.76)*t)
+     return [ox+U*Math.cos(ang)-V*Math.sin(ang),y+rise*(.47*t+.53*t*t+.115*(1-t)*u**6),oz+U*Math.sin(ang)+V*Math.cos(ang)]
     }
-    for(let i=0;i<4;i++)[x[i],z[i]]=peak[i]
+    function panel(A,B,C,D){
+     const [u,vv,w]=B.map((val,j)=>val-A[j]),[l,o,t]=D.map((val,j)=>val-A[j])
+     const ax=vv*t-w*o,ay=w*l-u*t,az=u*o-vv*l,mag=Math.hypot(ax,ay,az)||1
+     nx=ax/mag;ny=ay/mag;nz=az/mag
+     for(const a of [A,B,C,A,C,D])vertex(...a)
+    }
+    const blue=cx>26790&&cz>30580
+    const tint=.96+.075*Math.sin(ox*.215+oz)
+    for(let i=0;i<16;i++){
+     const a=point(i,0),b1=point(i+1,0)
+     m=.38;r=.21;g=.19;b=.145
+     panel(a,b1,[b1[0],b1[1]-.55,b1[2]],[a[0],a[1]-.55,a[2]])
+     m=.351
+     r=(blue?.19:.875)*tint;g=(blue?.285:.502)*tint;b=(blue?.386:.17)*tint
+     for(const [lo,hi] of [[0,.28],[.28,.65],[.65,1]])
+      panel(point(i,lo),point(i+1,lo),point(i+1,hi),point(i,hi))
+    }
+    for(let i=0;i<4;i++){const P=point(i*4,1);x[i]=P[0];z[i]=P[2]}
    }else{
    m=.38;r*=.83;g*=.83;b*=.83
    for(let i=0;i<4;i++)wall(i,(i+1)%4,y,cap)
    }
    roof(0,1,2,cap);roof(0,2,3,cap)
    building.topY=building.curTopY=cap
+   if(plant[a]){
+    // Place the service core and paired cooling units inside the mapped roof cap.
+    const height=Math.min(2.85,h*.036),ca=Math.cos(ang),sa=Math.sin(ang)
+    for(const j of [-1,0,1]){
+     const H=cap+(j?height*.59:height)
+     for(let k=0;k<4;k++){
+      const u=(j?.36:-.29)*w+(k===0||k===3?-1:1)*w*(j?.19:.25)
+      const v=(j*.28+(k<2?-1:1)*(j?.17:.34))*d
+      x[k]=ox+u*ca-v*sa;z[k]=oz+u*sa+v*ca
+     }
+     m=.38;r=.34;g=.37;b=.38
+     for(let k=0;k<4;k++)wall(k,(k+1)%4,cap,H)
+     r=j?.47:.68;g=j?.52:.68;b=j?.52:.64
+     roof(0,1,2,H);roof(0,2,3,H)
+    }
+    building.topY=building.curTopY=cap+height
+   }
   }
   tile.y=Math.max(tile.y,building.topY);tile.n=v/12-tile.first
   end(v)
@@ -206,6 +271,63 @@ export function appendCore({data,layout:{X,Z,treeCount,scale=7,bias=2000,standal
  for(let i=0;i<trees.length;i+=8){
   const a=X+u16()/scale,c=Z+u16()/scale,rad=u8()/20
   trees.set([a,ground(a,c)-.25,c,rad*2.15,rad*2.75,4+(i/8)%4,.85,2],i)
+ }
+ // Supplement the thin park canopy in the aerial views; keep the axial courts clear.
+ if(standaloneDEM){
+  const extra=[]
+  let seed=8236
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+  function tree(x,z,r,kind=4){
+   extra.push(x,ground(x,z)-.34,z,r*2.25,r*(2.35+random()*.71),kind+Math.floor(random()*4),.65+random()*.22,3)
+  }
+  for(let z=30712;z<31936;z+=9)for(let x=26685;x<27496;x+=9){
+   const u=x-27063-(z-30923)*.046
+   if(Math.abs(u)<23||Math.abs(u)<99&&z<31075||
+      Math.abs(u)<76&&z>31427&&z<31586||Math.abs(u)<110&&z>31658&&z<31906||
+      Math.abs(z-30923)<9||Math.abs(z-31789)<10||Math.abs(z-31306)<9||
+      Math.abs(u+256)<9||Math.abs(u-251)<8||random()<.12)continue
+   tree(x+random()*6,z+random()*6,3.85+random()*2.7)
+  }
+  for(const sign of [-1,1]){
+   for(let z=26638;z<27562;z+=7.7){
+    if(Math.abs(z-27100)<26)continue
+    tree(25715+.041*(z-27100)+sign*369,z,3.7+random()*1.8)
+   }
+   for(let u=-342;u<342;u+=8){
+    if(Math.abs(u)<99)continue
+    tree(25715+u+sign*20,27100+sign*490-.041*u,4+random()*1.6)
+   }
+   for(let k=0;k<2;k++)for(let i=-24;i<25;i++){
+    const a=i*.114+sign*.42
+    tree(29984+Math.cos(a)*(123+k*10),25673+Math.sin(a)*(145+k*10),3.8+random()*1.7)
+   }
+  }
+  // Groves around the barbican and sports grounds, and CBD street planting.
+  // The vertex pass clips candidate roots against roads, water and footprints.
+  for(const [cx,cz,rx,rz,density] of [[24230,23576,368,302,10],[29984,25673,480,401,10],[31512,27752,945,812,15]]){
+   for(let i=-rx;i<rx;i+=density)for(let j=-rz;j<rz;j+=density){
+    const x=cx+i+random()*density,z=cz+j+random()*density
+    if(cx===24230&&Math.abs(i)<78&&Math.abs(j)<48)continue
+    if(cx===29984&&(Math.hypot(i/118,j/138)<1||Math.hypot(x-29561.5,z-25528.5)<80))continue
+    if(cx===31512&&(Math.max(Math.abs(x-31620),Math.abs(z-27674))<57||
+       Math.max(Math.abs(x-31435),Math.abs(z-27454))<93))continue
+    if(Math.sin(x*.043)+Math.cos(z*.074)<random()*1.8-1.4)continue
+    tree(x,z,3.3+random()*2.15)
+   }
+  }
+  // Clear old scatter from paving, sports fields and the inner moat.
+  const canopy=new Float32Array(trees.length+extra.length)
+  let write=0
+  for(let i=0;i<trees.length;i+=8){
+   const x=trees[i],z=trees[i+2],u=Math.abs(x-27063-.046*(z-30923))
+   if((u<82&&z>30837&&z<31070)||(u<18&&z>31052&&z<31789)||
+      Math.hypot(x-27089,z-31505)<64||Math.hypot(x-27103,z-31789)<68||
+      Math.hypot((x-29984)/110,(z-25673)/132)<1||
+      (Math.abs(x-25715-.041*(z-27100))<96&&z>27003&&z<27584))continue
+   canopy.set(trees.subarray(i,i+8),write);write+=8
+  }
+  canopy.set(extra,write)
+  return {verts,tiles,trees:canopy.subarray(0,write+extra.length)}
  }
  return {verts,tiles,trees}
 }
