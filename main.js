@@ -557,10 +557,11 @@ async function boot(){
  try{
   w=await world(scene,v=>setText('loading',v))
   const query=new URLSearchParams(location.search)
-  if(query.get('city')==='beijing'){
+  const cityId={taipei:3,beijing:4}[query.get('city')]
+  if(cityId===3||cityId===4){
    const spot=query.get('spot')
-   await switchRegion(4,4,Math.max(0,regions[4].landscapes.findIndex(m=>m.key===spot)))
-   if(region!==4)reset(0)
+   await switchRegion(cityId,4,Math.max(0,regions[cityId].landscapes.findIndex(m=>m.key===spot)))
+   if(region!==cityId)reset(0)
   }else reset(0)
   const combat=query.get('combat')==='1'
   if(combat&&query.get('craft')==='j11')pick(6)

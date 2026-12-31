@@ -27,19 +27,56 @@ export async function loadCore(id=3){
 }
 
 // The same samples feed WASM height queries and the WebGL terrain mesh.
+const banks=[[[20950,20970,155],[21050,20978,169],[21182,20983,189],[21325,21088,165],[21565,21218,110],[21720,21256,48]],[[29325,26590,55],[29625,26586,62],[29860,26572,67],[30110,26613,64],[30500,26696,57],[30900,26770,58],[31375,26970,48]]]
 export function applyGround({data,layout:{i,j,treeCount,standaloneDEM}},dem){
  if(standaloneDEM)return
+ // Reconnect the low channel where the coarse DEM contains bridge-deck returns.
+ // Cross sections interpolate the neighbouring banks. Preserve elevated land.
+ if(i===920){
+  function channel(cuts,alongX){
+   for(let k=1;k<cuts.length;k++){
+    const [a,b,w]=cuts[k-1],[A,B,W]=cuts[k]
+    for(let u=Math.ceil(a/27.2);u*27.2<A;u++){
+     const t=(u*27.2-a)/(A-a),m=b+(B-b)*t,r=w+(W-w)*t
+     for(let v=Math.floor((m-r-54)/27.2);v*27.2<=m+r+54;v++){
+      const q=alongX?2048*v+u:2048*u+v,dist=Math.abs(v*27.2-m)-r
+      if(dem[q]>272)continue
+      const shore=Math.max(0,Math.min(1,dist/54))
+      dem[q]=Math.min(dem[q],Math.round(32+shore*shore*(3-2*shore)*136))
+     }
+    }
+   }
+  }
+  channel(banks[0],false)
+  channel(banks[1],true)
+ }
  let p=data.byteLength-treeCount*5-demBytes
  for(let z=j;z<j+176;z++)for(let x=i;x<i+328;x++,p+=2)dem[z*2048+x]=data.getUint16(p,true)
 }
 
 export function appendCore({data,layout:{X,Z,treeCount,scale=7,bias=2000,standaloneDEM}},prefix,ground,begin,end){
+ const taipei=X===25344
  const offset=standaloneDEM?0:demBytes
  const count=data.getUint32(4,true)
  // Extra Beijing geometry is counted first so damaged buildings, software draw
  // ranges and WebGL uploads all refer to the same contiguous vertex buffer.
  const details=new Uint8Array(count),plant=new Uint8Array(count)
  let extra=0
+ if(taipei){
+  // Size the same packed buffer up front. Cap dimensions are centimetres.
+  let cursor=12
+  for(let a=0;a<count;a++){
+   const n=data.getUint8(cursor),rings=data.getUint8(cursor+1),idx=data.getUint16(cursor+2,true)
+   const height=data.getUint16(cursor+4,true)*.1,flag=data.getUint8(cursor+6)
+   cursor+=13+rings+4*n+idx
+   if(flag&128){
+    const width=Math.min(data.getUint16(cursor+4,true),data.getUint16(cursor+6,true))
+    if(width>=700&&height>=25){plant[a]=1;extra+=90}
+    else if(width>=500&&height<25&&a%6===1){plant[a]=2;extra+=72}
+    cursor+=12
+   }
+  }
+ }
  if(standaloneDEM){
   let cursor=12
   for(let a=0;a<count;a++){
@@ -84,7 +121,7 @@ export function appendCore({data,layout:{X,Z,treeCount,scale=7,bias=2000,standal
  function wall(i,j,lo,hi,datum=null){
   const dx=x[j]-x[i],dz=z[j]-z[i],len=Math.hypot(dx,dz)||1
   nx=dz/len;nz=-dx/len;ny=0
-  const local=standaloneDEM&&datum!==null&&len>=3.2&&(m===.437||m===.737||m===.353)
+  const local=(standaloneDEM||taipei)&&datum!==null&&len>=3.2&&(m===.437||m===.737||m===.353)
   const u=local?4096:0,U=local?u+Math.max(1,Math.round(len/(m===.737?2.55:3.6))):0
   const levels=m===.353?1:local?Math.max(1,Math.round((hi-datum)/(m===.737?3.9:3.1))):0
   const bottom=local?(lo-datum)*levels/Math.max(1,hi-datum):0
@@ -147,6 +184,20 @@ export function appendCore({data,layout:{X,Z,treeCount,scale=7,bias=2000,standal
    }
    const roofTone=.76+.23*(.5+.5*Math.sin(cz*.68+cx*.337))
    for(let i=0;i<3;i++)top[i]*=roofTone
+  }
+  if(taipei){
+   const tint=.5+.5*Math.sin(.151*cx+.269*cz)
+   if(glass){
+    r*=.67+.39*tint;g*=.84+.22*tint;b*=.93+.07*tint
+   }else{
+    const clay=h>9&&tint<.19
+    r*=clay?.85:.84+.18*tint;g*=clay?.735:.86+.15*tint;b*=clay?.684:.89+.12*tint
+   }
+   // Occasional weathered green and red sheet-metal extensions between pale roofs.
+   if(h<24&&(flag&128)&&tint>.74){
+    const finish=tint>.93?[.58,.36,.29]:[.32,.52,.49]
+    for(let i=0;i<3;i++)top[i]=finish[i]
+   }else for(let i=0;i<3;i++)top[i]*=.8+.16*tint
   }
   if(barbican){m=.354;r=.38;g=.368;b=.34}
   if(heritage){
@@ -244,7 +295,23 @@ export function appendCore({data,layout:{X,Z,treeCount,scale=7,bias=2000,standal
    }
    roof(0,1,2,cap);roof(0,2,3,cap)
    building.topY=building.curTopY=cap
-   if(plant[a]){
+   if(plant[a]===2){
+    // Octagonal stainless water tank with a shallow conical cap.
+    const R=.83,H=cap+1.7
+    for(let j=0;j<8;j++){
+     const t=Math.PI*j/4
+     x[j]=ox+R*Math.cos(t);z[j]=oz+R*Math.sin(t)
+    }
+    for(let j=0;j<8;j++){
+     const k=(j+1)%8
+     m=.86;r=.61;g=.64;b=.64
+     wall(j,k,cap,H)
+     ny=.97;nx*=.21;nz*=.21
+     vertex(x[j],H,z[j]);vertex(ox,H+.18,oz);vertex(x[k],H,z[k])
+    }
+    building.topY=building.curTopY=H+.18
+   }
+   if(plant[a]===1){
     // Place the service core and paired cooling units inside the mapped roof cap.
     const height=Math.min(2.85,h*.036),ca=Math.cos(ang),sa=Math.sin(ang)
     for(const j of [-1,0,1]){
@@ -271,6 +338,61 @@ export function appendCore({data,layout:{X,Z,treeCount,scale=7,bias=2000,standal
  for(let i=0;i<trees.length;i+=8){
   const a=X+u16()/scale,c=Z+u16()/scale,rad=u8()/20
   trees.set([a,ground(a,c)-.25,c,rad*2.15,rad*2.75,4+(i/8)%4,.85,2],i)
+ }
+ if(taipei){
+  let state=350331
+  const rand=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296)
+  const more=[]
+  function tree(u,v,r){
+   more.push(u,ground(u,v)-.34,v,2.12*r,r*(2.3+rand()*.72),4+Math.floor(rand()*4),.64+rand()*.24,2)
+  }
+  // Hillside clusters and outer garden rows. Leave the approaches and forecourts open.
+  for(const [cx,cz,rx,rz] of [[30250,23778,462,318],[27979,26380,345,252],[28688,26382,313,228]]){
+   for(let i=-rx;i<=rx;i+=9)for(let j=-rz;j<=rz;j+=9){
+    const u=i+rand()*8,v=j+rand()*8
+    if((u/rx)**2+(v/rz)**2>1||rand()<.14||ground(cx+u,cz+v)<9)continue
+    if(cx===30250&&Math.abs(u)<112&&v>-58&&v<135)continue
+    if(cx===27979&&Math.abs(u*.976+v*.218)<78&&Math.abs(v*.976-u*.218-22)<78)continue
+    if(cx===28688&&Math.abs(u-.08*v)<73&&v>-50)continue
+    tree(cx+u,cz+v,4+rand()*2.8)
+   }
+  }
+  const c=Math.cos(.493),s=Math.sin(.493)
+  for(const side of [-1,1]){
+   for(let i=7;i<529;i+=7.4){
+    for(const j of [129,139]){
+     if(i>60&&i<190&&j<135)continue
+     tree(27125+c*i-s*side*j,31026+s*i+c*side*j,3.4+rand()*1.4)
+    }
+    if(i>219&&i<383)tree(27125+c*i-s*side*34,31026+s*i+c*side*34,2.7)
+   }
+   for(let i=-53;i<=53;i+=7)tree(26548+side*56-.04*i,30657+i,3.54)
+  }
+  // River park planting follows the same cross sections as the terrain.
+  for(const [k,path] of banks.entries())for(let j=1;j<path.length;j++){
+   const [a,b,r]=path[j-1],[A,B,R]=path[j]
+   for(let u=a;u<A;u+=7)for(const sign of [-1,1]){
+    const t=(u-a)/(A-a)
+    for(let l=0;l<5;l++){
+     const v=b+t*(B-b)+sign*(r+t*(R-r)+37+l*10+rand()*7)
+     const x=k?u:v,z=k?v:u
+     if(k?Math.abs(x-29845+.286*(z-26491))<25:Math.abs(z-21190+.249*(x-20910))<24)continue
+     if(ground(x,z)>6.8&&rand()>.21)tree(x+rand()*5,z+rand()*5,3.2+rand()*2.4)
+    }
+   }
+  }
+  for(const side of [-1,1]){
+   for(let u=-65;u<=65;u+=6){
+    if(Math.abs(u)>18)tree(27979+u*.976-.218*74,26380+.218*u+.976*74,3.8+rand()*1.5)
+    if(Math.abs(u)>19)tree(30250+u,23861-.065*u,3.5+rand())
+   }
+   for(let i=-65;i<60;i+=7){
+    tree(31341+side*141-i*.15,30394+i+side*21,3.4)
+   }
+  }
+  const canopy=new Float32Array(trees.length+more.length)
+  canopy.set(trees);canopy.set(more,trees.length)
+  return {verts,tiles,trees:canopy}
  }
  // Supplement the thin park canopy in the aerial views; keep the axial courts clear.
  if(standaloneDEM){

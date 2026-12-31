@@ -1,6 +1,15 @@
-# SKYRIDGE 云脊 V11.7 北京航拍地标与光影
+# SKYRIDGE 云脊 V11.8 台北航拍地标与光影
 
 包含七款高精度机型、3D 座舱内构、WebGL 2 HDR PBR 渲染、体积云、实时爆炸光影与全部战斗任务。纯静态 HTML、JavaScript、WebAssembly 与离线资源打包，无需构建、安装依赖或配置 API，解压上传至 GitHub Pages 后即可在 **Windows、macOS、Linux、iOS、Android** 各平台浏览器直接游玩。
+
+## V11.8 台北航拍地标与光影
+
+[台北 101](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=taipei&spot=101) · [大巨蛋](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=taipei&spot=dome) · [自由广场](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=taipei&spot=square) · [故宫博物院](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=taipei&spot=museum) · [圆山饭店](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=taipei&spot=hotel) · [西门町](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=taipei&spot=ximen) · [关渡大桥](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=taipei&spot=guandu)
+
+- 信义区重做台北 101 的逐层窗带、金属竖肋、如意饰件、古钱纹及塔冠。大巨蛋采用多段曲面金属外壳，细化周边玻璃楼和松山烟厂长屋顶。
+- 自由广场增加五孔拱门、庭园与铺地。中正纪念堂细化双层八角檐、台阶和门洞。更新两厅院、总统府、圆山饭店，加入台北故宫博物院与忠烈祠。
+- 增加台北住宅屋顶水箱与设备、窗框和西门町夜间灯箱。补齐关渡大桥和大直桥附近的断流水面，校正桥面走向与桥拱、拉索的连接。
+- 台北 WebGL 2 近景启用 2048 × 2048 建筑投影，按视点、日照与建筑变化更新。新增 9 个观景起点，共 18 个。详情见 [台北数据说明](TAIPEI.md)。
 
 ## V11.7 北京航拍地标与光影
 

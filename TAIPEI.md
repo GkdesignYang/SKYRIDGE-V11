@@ -2,6 +2,23 @@
 
 在「飞行任务」选择台北，再选「信义101大楼」「双馆与市府」「车站与新光塔」或「大安森林公园」。建议在支持 DecompressionStream 的现代浏览器启用 WebGL 2。无 WebGL 2 时采用软件绘制近景建筑，略去精细街道、窗口与行道树图层。首次切换台北时额外下载约 3.8 MB。若精细图层下载失败，游戏会提示并显示基础街区。
 
+## V11.8 台北航拍地标与光影
+
+[台北 101](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=taipei&spot=101) · [大巨蛋](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=taipei&spot=dome) · [自由广场](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=taipei&spot=square) · [故宫博物院](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=taipei&spot=museum) · [圆山饭店](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=taipei&spot=hotel) · [西门町](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=taipei&spot=ximen) · [关渡大桥](https://gkdesignyang.github.io/SKYRIDGE-V11/?city=taipei&spot=guandu)
+
+- 信义区重做台北 101 的逐层窗带、金属竖肋、如意饰件、古钱纹及塔冠。大巨蛋采用多段曲面金属外壳，细化周边玻璃楼和松山烟厂长屋顶。
+- 自由广场增加五孔拱门、庭园与铺地。中正纪念堂细化双层八角檐、台阶和门洞。更新两厅院、总统府、圆山饭店，加入台北故宫博物院与忠烈祠。
+- 增加台北住宅屋顶水箱与设备、窗框和西门町夜间灯箱。补齐关渡大桥和大直桥附近的断流水面，校正桥面走向与桥拱、拉索的连接。
+- 台北 WebGL 2 近景启用 2048 × 2048 建筑投影，按视点、日照与建筑变化更新。新增 9 个观景起点，共 18 个。
+
+### 使用与精度
+
+完整细节需要 WebGL 2 与支持 DecompressionStream 的浏览器。软件兼容模式保留简化光照。通过本地 HTTP 服务或 GitHub Pages 打开，避免直接从文件系统载入 ES 模块。
+
+台北核心区沿用原有街区轮廓、高程与道路数据。外部地标位置、构件、表面颜色、两处桥下河岸与树带依据参考图和原图层近似处理。航拍图仅用于比对，没有将图片作为游戏贴图打包。新增机房、水箱及灯箱不对应逐栋实测。
+
+城市模型约 299 万个顶点，单份顶点缓冲约 143.5 MB，原版约 126.1 MB。树木实例共 45,523 个。自动检查覆盖 18 个起点初始航向的 3.6 km 直飞净空、4 条任务、场景装载及离屏着色器渲染。未测量实际设备帧率。
+
 ## 范围与精度
 
 新图层宽 8.192 km、深 4.096 km，约 33.55 km²。以游戏坐标 (25344, 28416) 为西北角，覆盖台北车站、中正纪念堂、忠孝东路、大安、松山南部及信义。区域外仍沿用原有的卫星建成区网格和简化建筑。以公开树点和卫星绿度做局部配准，坐标存在影像与模型偏差。

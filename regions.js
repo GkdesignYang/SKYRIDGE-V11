@@ -171,15 +171,24 @@ export const regions = [
       {name: '台北自由飞行', blurb: '自由探索约 56 × 56 公里真实台北盆地、阳明山与 3D 台北 101 天际线。点击小地图规划航线。', sky: 0, start: [29400, 620, 29800], heading: 125, points: []}
     ],
     landscapes: [
-      {name: '信义101大楼', start: [30250, 315, 31000], heading: 92, sunAngle: -42, sky: 0},
-      {name: '中正纪念堂', start: [26000, 235, 30445], heading: 118, sunAngle: -30, sky: 0},
-      {name: '车站与新光塔', start: [25510, 285, 29550], heading: 101, sunAngle: -34, sky: 0},
-      {name: '双馆与市府', start: [29500, 270, 28830], heading: 129, sunAngle: 36, sky: 0},
-      {name: '大安森林公园', start: [28260, 355, 32600], heading: 39, sunAngle: -18, sky: 0},
-      {name: '圆山大饭店', start: [28350, 190, 27550], heading: 344, sunAngle: -15, sky: 0},
-      {name: '松山机场通场', start: [32400, 165, 27580], heading: 277, sunAngle: -35, sky: 0},
-      {name: '淡水河口落日', start: [18800, 240, 18200], heading: 315, sunAngle: -88, sky: 1},
-      {name: '阳明山俯瞰', start: [29200, 1180, 20600], heading: 168, sunAngle: 25, sky: 3}
+      {name: '信义101大楼', key:'101', start: [30250, 315, 31000], heading: 92, sunAngle: -42, sky: 0},
+      {name: '中正纪念堂', key:'liberty', start: [26000, 235, 30445], heading: 118, sunAngle: -30, sky: 0},
+      {name: '车站与新光塔', key:'station', start: [25510, 285, 29550], heading: 101, sunAngle: -34, sky: 0},
+      {name: '双馆与市府', key:'arena', start: [29500, 270, 28830], heading: 129, sunAngle: 36, sky: 0},
+      {name: '大安森林公园', key:'daan', start: [28260, 355, 32600], heading: 39, sunAngle: -18, sky: 0},
+      {name: '圆山大饭店', key:'hotel', start: [28350, 190, 27550], heading: 344, sunAngle: -15, sky: 0},
+      {name: '松山机场通场', key:'songshan', start: [32400, 165, 27580], heading: 277, sunAngle: -35, sky: 0},
+      {name: '淡水河口落日', key:'river', start: [18800, 240, 18200], heading: 315, sunAngle: -88, sky: 1},
+      {name: '阳明山俯瞰', key:'mountain', start: [29200, 1180, 20600], heading: 168, sunAngle: 25, sky: 3},
+      {name:'台北大巨蛋',key:'dome',start:[30912,180,30711],heading:56,sunAngle:-29,sky:0},
+      {name:'自由广场与两厅院',key:'square',start:[26934,155,30928],heading:118,sunAngle:-31,sky:0},
+      {name:'台北故宫博物院',key:'museum',start:[30323,243,24318],heading:342,sunAngle:7,sky:0},
+      {name:'总统府双庭院',key:'office',start:[26997,146,30789],heading:287,sunAngle:-20,sky:0},
+      {name:'圆山忠烈祠',key:'shrine',start:[28642,201,26959],heading:5,sunAngle:9,sky:0},
+      {name:'信义暮色',key:'dusk',start:[31498,354,31989],heading:35,sunAngle:70,sky:1},
+      {name:'关渡大桥',key:'guandu',start:[20451,157,21668],heading:55,sunAngle:-34,sky:0},
+      {name:'西门町街灯',key:'ximen',start:[26254,125,30639],heading:332,sunAngle:75,sky:1},
+      {name:'大直桥与基隆河',key:'dazhi',start:[29308,182,26666],heading:79,sunAngle:-34,sky:0}
     ],
     battle: {
       center: [25400, 25200],

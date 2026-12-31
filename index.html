@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#16324c"><link rel="preload" href="cover.webp" as="image" fetchpriority="high"><title>云脊 · SKYRIDGE V11.7 写实空战模拟</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="hangar.css"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='orange' d='M1 40L26 4L47 40L25 25Z'/%3E%3C/svg%3E"><link rel="stylesheet" href="battle.css?v=11.7"><script type="importmap">{"imports":{"./units.js":"./units.js?v=11.7","./model.js":"./model.js?v=11.7","./battle.js":"./battle.js?v=11.7","./rounds.js":"./rounds.js?v=11.7","./fx.js":"./fx.js?v=11.7","./combat-view.js":"./combat-view.js?v=11.7","./flight.js":"./flight.js?v=11.7","./beijing-districts.js":"./beijing-districts.js?v=11.7","./beijing-expansion.js":"./beijing-expansion.js?v=11.7","./beijing-heritage.js":"./beijing-heritage.js?v=11.7","./beijing.js":"./beijing.js?v=11.7","./beijing-roads.js":"./beijing-roads.js?v=11.7","./shanghai-river.js":"./shanghai-river.js?v=11.7","./world.js":"./world.js?v=11.7","./gpu.js":"./gpu.js?v=11.7","./regions.js":"./regions.js?v=11.7","./landmarks.js":"./landmarks.js?v=11.7","./taipei-core.js":"./taipei-core.js?v=11.7","./taipei-software.js":"./taipei-software.js?v=11.7"}}</script></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#16324c"><link rel="preload" href="cover.webp" as="image" fetchpriority="high"><title>云脊 · SKYRIDGE V11.8 写实空战模拟</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="hangar.css"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='orange' d='M1 40L26 4L47 40L25 25Z'/%3E%3C/svg%3E"><link rel="stylesheet" href="battle.css?v=11.8"><script type="importmap">{"imports":{"./units.js":"./units.js?v=11.8","./model.js":"./model.js?v=11.8","./battle.js":"./battle.js?v=11.8","./rounds.js":"./rounds.js?v=11.8","./fx.js":"./fx.js?v=11.8","./combat-view.js":"./combat-view.js?v=11.8","./flight.js":"./flight.js?v=11.8","./beijing-districts.js":"./beijing-districts.js?v=11.8","./beijing-expansion.js":"./beijing-expansion.js?v=11.8","./beijing-heritage.js":"./beijing-heritage.js?v=11.8","./beijing.js":"./beijing.js?v=11.8","./beijing-roads.js":"./beijing-roads.js?v=11.8","./shanghai-river.js":"./shanghai-river.js?v=11.8","./world.js":"./world.js?v=11.8","./gpu.js":"./gpu.js?v=11.8","./regions.js":"./regions.js?v=11.8","./taipei-sites.js":"./taipei-sites.js?v=11.8","./landmarks.js":"./landmarks.js?v=11.8","./taipei-core.js":"./taipei-core.js?v=11.8","./taipei-software.js":"./taipei-software.js?v=11.8"}}</script></head>
 <body><main id="game">
 <canvas id="scene" aria-label="米尔福德峡湾三维飞行场景"></canvas><div id="shade"></div><canvas id="hud"></canvas>
 <div id="corner">
@@ -25,7 +25,7 @@
  <div id="flightLine">
   <div class="hangarLine">
    <div id="pickerHead">选择机型 <span id="counter">01 / 07</span><button id="inspectGun" data-a="inspectGun" aria-pressed="false">查看炮位</button></div>
-   <button data-a="sortie" id="combatStart"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M2 12h6m8 0h6M12 2v6m0 8v6"/></svg>战斗任务 <kbd>V11.7</kbd></button>
+   <button data-a="sortie" id="combatStart"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M2 12h6m8 0h6M12 2v6m0 8v6"/></svg>战斗任务 <kbd>V11.8</kbd></button>
    <button id="loc" data-a="cycleRegion" title="切换飞行地区"><svg viewBox="0 0 24 24"><path d="m2 19 8-15 7.6 15H2ZM13 10l3-4 6 13h-5M6 12l4-2 3 1"/></svg><span id="locName">新西兰 · 米尔福德峡湾</span><em class="locSwap">切换</em></button>
   </div>
   <div id="types" role="group" aria-label="可用机型"></div>
@@ -72,7 +72,7 @@ const loadingMessage = document.getElementById('loading')
 if (location.protocol === 'file:') {
   loadingMessage.textContent = '请先完整解压，再双击 Start-SKYRIDGE.bat 启动。'
 } else {
-  import('./main.js?v=11.7').catch(error => {
+  import('./main.js?v=11.8').catch(error => {
     console.error(error)
     loadingMessage.textContent = '游戏脚本加载失败，请检查文件是否完整解压，再刷新。'
   })

@@ -47,7 +47,7 @@ void main(){
  vec3 ls=rel*sunFrame;
  gl_Position=vec4(ls.x/12.5,ls.y/12.5,-ls.z/18.,1.);
 }`
-// A second light-space pass uses the actual Beijing mesh, independent of the aircraft.
+// A second light-space pass uses the actual city mesh, independent of the aircraft.
 const districtVS=`#version 300 es
 precision highp float;
 layout(location=0) in vec3 p;
@@ -279,6 +279,10 @@ vec4 volumetricClouds(vec3 ray,float maxDist){
  }
  // Softly fade distant horizon clouds into atmospheric haze
  float horizonFade=1.-smoothstep(9500.,21000.,tMin);
+ if(region==3){
+  float blend=horizonFade*mix(.22,1.,storm);
+  return vec4(accum*blend,(1.-trans)*blend);
+ }
  return vec4(accum,(1.-trans)*horizonFade);
 }
 
@@ -431,7 +435,7 @@ void main(){
   vec4 leaf=texture(plants,st);
   if(leaf.a<.34)discard;
   vec3 lCol=toLin(leaf.rgb);
-  if(region==4){
+  if(region==4||region==3){
    float lum=dot(lCol,vec3(.25,.66,.09));
    lCol=mix(lCol,lum*vec3(.42,.74,.48),.60)*vec3(.68,.70,.85);
   }
@@ -455,7 +459,7 @@ void main(){
   c+=sunGlow*(back*.12+corona*.42)*strength*(1.-storm*.65);
   float warmth=dusk*(.24+.76*clamp(1.-ray.y*1.9,0.,1.));
   c=mix(c,c*vec3(1.42,.82,.48)+vec3(.12,.04,.01)*warmth,warmth*.72);
-  if(region==4){
+  if(region==4||region==3){
    float twilight=dusk*(1.-smoothstep(.15,.68,back));
    c=mix(c,c*vec3(.25,.47,.85)+vec3(.024,.045,.082),twilight*.84);
   }
@@ -484,8 +488,10 @@ void main(){
    }
    if(bank<0.){
     // Photorealistic Fjord / Lake / River / Ocean water
-    bool river=region==0&&q.x>16075.&&q.y>34000.,lake=region==0&&q.x>24752.&&q.y<21760.;
-    bool sea=region>0||(!river&&!lake&&(q.x<8980.||q.y<22032.));
+    bool localRiver=region==3&&((abs(q.x-21000.)<590.&&abs(q.y-21200.)<950.)||
+      (abs(q.x-30100.)<1520.&&abs(q.y-26600.)<530.));
+    bool river=localRiver||(region==0&&q.x>16075.&&q.y>34000.),lake=region==0&&q.x>24752.&&q.y<21760.;
+    bool sea=(region>0&&!localRiver)||(!river&&!lake&&(q.x<8980.||q.y<22032.));
     float edge=textureLod(relief,mUV+.5/2048.,0.).a*433.5;
     float basin=clamp((edge-9.)/(river?134.:sea?288.:209.),0.,1.);
     float t=tm*(river?9.6:sea?2.15:lake?.42:.86),scale=river?7.35:sea?2.35:lake?4.22:3.82;
@@ -502,6 +508,7 @@ void main(){
     // Physically-based Schlick Fresnel for water (IOR 1.333 -> F0=0.02)
     float fres=.02+.94*pow(1.-ndv,4.6);
     vec3 sc=fetchSky(ref);
+    if(localRiver)sc=mix(sc,vec3(.083,.26,.31),.43);
     // Blend volumetric cloud reflections into water
     if(ref.y>.03){
      float cCov=clamp(max(storm+mist*.8,.30+rain*.4+snow*.45),0.,1.);
@@ -546,6 +553,7 @@ void main(){
     foam+=froth*clamp(.22+wv*.68,0.,1.)*.29;
     vec3 sunCol=mix(vec3(1.6,1.35,1.02),vec3(2.2,.82,.36),dusk);
     vec3 waterCol=mix(bed*(.34+.82*light),sc,fres)+sunCol*wSpec+vec3(foam)*(.45+.75*light);
+    if(localRiver)waterCol*=.56+.44*districtShade(world,vec3(0.,1.,0.));
     waterCol+=evalDynWaterSpec(world,n,ray);
     waterCol=mix(waterCol,vec3(.095,.102,.068)*(.45+.65*light)*(.9+.14*wv),strand*.78);
     c=applyAtmo(waterCol,ray,d,world.y);
@@ -657,6 +665,57 @@ void main(){
       albedo=toLin(causeway?vec3(.76,.71,.64):vec3(.64,.543,.48))*(1.+.29*patina-.27*joint);
      }
     }
+    if(region==3){
+     // West gate junction and the planted floodplain below the two principal bridges.
+     vec2 ximen=mat2(.969,-.247,.247,.969)*(q-vec2(26160.,30395.));
+     if(abs(ximen.y)<65.&&abs(ximen.x)<90.){
+      bool stripeX=abs(abs(ximen.x)-30.)<3.8&&abs(ximen.y)<14.;
+      bool stripeZ=abs(abs(ximen.y)-17.)<3.8&&abs(ximen.x)<26.;
+      float paint=1.-smoothstep(.24,.31,abs(fract((stripeX?ximen.y:ximen.x)*.75)-.5));
+      if(stripeX||stripeZ)albedo=mix(albedo,vec3(.66),paint*(1.-smoothstep(230.,680.,d)));
+     }
+     if((abs(q.x-21000.)<570.&&abs(q.y-21200.)<850.||abs(q.x-30100.)<1150.&&abs(q.y-26600.)<219.)&&world.y<23.){
+      float fleck=texture(earth,q*.042).g;
+      vec3 green=mix(vec3(.25,.334,.193),vec3(.32,.454,.238),fleck);
+      albedo=mix(albedo,toLin(green),.88*(1.-smoothstep(16.,23.,world.y)));
+     }
+     if(q.x>30950.&&q.x<32550.&&q.y>30100.&&q.y<31680.){
+      vec3 masks=texture(cityGrid,atlas).rgb;
+      vec2 course=abs(fract(q/3.6)-.5);
+      float seam=smoothstep(.445,.5,max(course.x,course.y))*(1.-smoothstep(220.,680.,d));
+      vec3 paving=toLin(vec3(.45,.454,.44))*(1.-.21*seam+.24*texL);
+      albedo=mix(albedo,paving,.81*(1.-smoothstep(.02,.14,max(masks.r,masks.g))));
+     }
+     if(any(lessThan(atlas,vec2(0.)))||any(greaterThanEqual(atlas,vec2(1.))))
+      sunCol*=districtShade(world,vec3(0.,1.,0.));
+     // Align the garden parterres with the ceremonial axis rather than the street grid.
+     vec2 rel=q-vec2(27125.,31026.);
+     vec2 sq=mat2(.88091,-.47325,.47325,.88091)*rel;
+     float ax=abs(sq.y);
+     if(sq.x> -12.&&sq.x<546.&&ax<134.){
+      bool grass=(ax>64.||sq.x>208.&&ax>19.)&&abs(sq.x-121.)>12.&&abs(sq.x-466.)>10.;
+      if((sq.x>62.&&sq.x<189.&&ax<127.)||(sq.x>396.&&sq.x<525.&&ax<63.))grass=false;
+      vec2 seam=abs(fract(sq/vec2(3.3,3.3))-.5);
+      float mortar=smoothstep(.45,.49,max(seam.x,seam.y))*(1.-smoothstep(150.,525.,d));
+      vec3 path=mix(vec3(.56,.54,.49),vec3(.74,.72,.68),float(ax<9.||abs(ax-58.)<3.));
+      float knot=length(vec2((sq.x-302.)/82.,(ax-49.)/19.));
+      vec3 lawn=mix(vec3(.285,.416,.19),vec3(.117,.242,.11),1.-smoothstep(.03,.13,abs(knot-.80)));
+      albedo=toLin(grass?lawn:path*(1.-.16*mortar))*(.91+.2*texture(earth,q*.022).r);
+      detail=mix(detail,1.,.72);
+     }
+     vec2 dome=q-vec2(31341.,30394.);
+     vec2 apron=mat2(.989,-.149,.149,.989)*dome;
+     if(length(apron/vec2(149.,116.))<1.)albedo=toLin(vec3(.48,.49,.48))*(.91+.22*texL);
+     vec2 hills=q-vec2(27979.,26380.);
+     vec2 hotel=mat2(.976,-.218,.218,.976)*hills;
+     vec2 museum=q-vec2(30250.,23778.);
+     vec2 shrine=q-vec2(28688.,26382.);
+     if(abs(hotel.x)<68.&&abs(hotel.y-24.)<66.||abs(museum.x)<95.&&abs(museum.y-37.)<77.||abs(shrine.x-6.)<63.&&abs(shrine.y-70.)<92.){
+      float line=min(abs(hotel.x),min(abs(museum.x+5.),abs(shrine.x-6.)));
+      vec3 land=line<14.||abs(hotel.y-47.)<8.?vec3(.62,.59,.53):vec3(.245,.36,.19);
+      albedo=toLin(land)*(.86+.26*texture(earth,q*.032).g);
+     }
+    }
     // Alpine snow subsurface cool blue shadow bounce
     float snowMask=region==0?clamp(max(firn,smoothstep(.42,.74,albedo.r)*smoothstep(.35,.7,ny)),0.,1.):0.;
     skyAmb+=snowMask*vec3(.06,.11,.20)*(1.-direct);
@@ -741,7 +800,8 @@ void main(){
    if(nl>0.){
     shadowVis=useGpuShadow!=0?visibilityGPU(rel,nl):visibilityLegacy(rel,nl);
    }
-   bool beijing=buildingPass==1&&region==4;
+   bool taipei=buildingPass==1&&region==3;
+   bool cityFinish=buildingPass==1&&(region==4||region==3);
    float exposure=districtShade(eye+delta,N);
    float lit=nl>0.?strength*shadowVis*exposure:0.;
 
@@ -808,9 +868,9 @@ void main(){
      float wx=dot(wp.xz,normalize(vec2(N.z,-N.x)));
      vec2 cellSz=glassWall?vec2(3.6,3.9):vec2(3.8,3.4);
      if(stoneBund)cellSz=vec2(3.25,4.25);
-     // On Beijing footprint meshes each wall carries its own integer bay and
+     // On detailed footprint meshes each wall carries its own integer bay and
      // storey coordinates. Short edges and hand-built sites keep world-space UVs.
-     bool bays=region==4&&st.x>=2.&&st.x<2.5;
+     bool bays=cityFinish&&st.x>=2.&&st.x<2.5;
      vec2 gUV=bays?st*2048.-vec2(4096.5,.5):vec2(wx,wp.y)/cellSz;
      vec2 cell=floor(gUV),fUV=fract(gUV);
      vec2 pad=glassWall?vec2(.08,.11):vec2(.22,.24);
@@ -846,11 +906,18 @@ void main(){
      float winFade=clamp(1.-d/6800.,0.,1.)*(1.-smoothstep(.35,1.55,max(fwidth(gUV.x),fwidth(gUV.y))));
      pane=mix(glassWall?.68:.35,pane,winFade);
      float room=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5453);
-     if(beijing){
+     if(cityFinish){
       // Keep adjacent rooms on shared circuits and filter subpixel flicker.
       vec2 group=floor(cell/vec2(glassWall?4.:2.,1.));
       float wing=fract(sin(dot(group,vec2(19.73,71.87)))*4152.31);
       room=mix(room,wing,.64);
+      if(taipei&&!glassWall){
+       float mask=1.-smoothstep(.22,.8,fwidth(gUV.y));
+       float rail=1.-smoothstep(.022,.058+fwidth(gUV.y),abs(fUV.y-.24));
+       float lip=1.-smoothstep(.035,.082+fwidth(gUV.y),abs(fUV.y-.91));
+       baseCol*=1.+mask*(.26*rail+.18*lip-.29*smoothstep(.63,.85,fUV.y));
+       if(bays&&gUV.y<.91)baseCol*=.59;
+      }
       room=mix(.44,room,1.-smoothstep(.44,1.4,max(fwidth(gUV.x),fwidth(gUV.y))));
      }
      float band=fract(cell.y*.13);
@@ -882,10 +949,10 @@ void main(){
       archEmit=vec3(1.15,.78,.38)*litWin*(.03+dusk*.72+storm*.26)*winFade;
      }
     }
-    if(beijing){
+    if(cityFinish){
      vec3 p=eye+delta;
      // Light falloff near the street and on the shaded sides of courtyards.
-     vec2 mapUV=(p.xz-vec2(19456.,17920.))/15360.;
+     vec2 mapUV=taipei?(p.xz-vec2(25344.,28416.))/vec2(8192.,4096.):(p.xz-vec2(19456.,17920.))/15360.;
      float h=p.y-heightMetres(clamp(ivec2(p.xz/27.2+.5),ivec2(0),ivec2(2047)));
      float cavity=0.;
      if(all(greaterThan(mapUV,vec2(0.)))&&all(lessThan(mapUV,vec2(1.)))){
@@ -894,7 +961,28 @@ void main(){
      }
      skyAmb*=vec3(.94,.97,1.04)*(.74+.26*smoothstep(0.,14.,h))*(1.-.32*cavity)*(.80+.20*exposure);
      float grain=texture(earth,p.xz*.048+p.y*.017).r-.46;
-     if(abs(surface.w-.353)<.00045&&st.x>=2.){
+     if(taipei&&abs(surface.w-.38)<.00045&&N.y<.22){
+      // Fine masonry courses on plinths, smooth paint on trim.
+      vec2 blockUV=vec2(dot(p.xz,vec2(N.z,-N.x))*.55,p.y*1.41);
+      blockUV.x+=floor(blockUV.y)*.5;
+      vec2 unit=abs(fract(blockUV)-.5);
+      float mortar=smoothstep(.45,.493,max(unit.x,unit.y))*(1.-smoothstep(.31,.8,fwidth(blockUV.y)));
+      baseCol*=1.-.14*mortar;
+     }
+     if(taipei&&abs(surface.w-.358)<.00045){
+      // Brushed silver standing seams on the outer envelope of the dome.
+      vec2 v=p.xz-vec2(31341.,30394.);
+      vec2 uv=mat2(.989,-.149,.149,.989)*v;
+      uv.x+=h*.092;
+      vec2 ell=uv/vec2(134.,98.);
+      float a=atan(ell.y,ell.x)*89.12677;
+      float u=length(ell)*78.-h*.19;
+      float rib=(1.-smoothstep(.025,.08+fwidth(a),abs(fract(a)-.5)))*(1.-smoothstep(.27,.98,fwidth(a)));
+      float seam=(1.-smoothstep(.016,.05+fwidth(u),abs(fract(u)-.5)))*(1.-smoothstep(.2,.72,fwidth(u)));
+      baseCol*=vec3(.82,.87,.93)*(.98-.30*rib-.12*seam+.06*grain);
+      metal=.46;rough=.466+.08*rib;
+      envCol=mix(envCol,vec3(.36,.49,.61),.6);
+     }else if(abs(surface.w-.353)<.00045&&st.x>=2.){
       vec2 uv=st*2048.-vec2(4096.5,.5);
       float a=fract(uv.x),b=uv.y;
       float fade=1.-smoothstep(.2,.75,fwidth(uv.x));
@@ -941,7 +1029,16 @@ void main(){
       float mullion=(1.-smoothstep(.025,.055+fw,abs(fract(ribbon*.62)-.5)))*(1.-smoothstep(.34,2.,fw));
       baseCol=mix(baseCol,vec3(.47,.53,.56),.42*mullion);
       rough=clamp(rough+.12*mullion,.16,.68);
-      if(length(p.xz-vec2(31620.,27674.))<47.){
+      if(taipei&&max(abs(p.x-31870.),abs(p.z-31357.))<36.){
+       float row=fract((h-114.)/5.1875);
+       float band=(1.-smoothstep(.034,.077+fwidth(h)*.1,abs(row-.1)))*(1.-smoothstep(.8,5.,fwidth(h)));
+       baseCol=mix(baseCol,vec3(.041,.263,.231),.53);
+       baseCol*=1.-.32*band;
+       envCol*=vec3(.67,1.12,1.08);
+       rough=.22;metal=.48;
+       archEmit+=vec3(.063,.38,.33)*dusk*(.19+.75*band);
+      }
+      if(!taipei&&length(p.xz-vec2(31620.,27674.))<47.){
        float crown=smoothstep(455.,520.,h);
        float edge=pow(abs(N.x*N.z)*2.,3.);
        float seam=abs(fract(h/104.)-.5);
@@ -991,7 +1088,7 @@ void main(){
     vec3 envF=F_Schlick(nv,F0)+(1.-F0)*rainFilm*.18*pow(1.-nv,3.);
     float envMip=(1.-rough*.82)*(.42+.58*metal+rainFilm*.45);
     c+=envCol*envF*envMip*(1.+.25*gloss);
-    if(beijing){
+    if(cityFinish){
      c+=baseCol*vec3(.09,.066,.045)*(1.-max(0.,N.y))*(.3+.7*exposure);
      c*=mix(vec3(1.05,1.015,.98),vec3(.43,.54,.75),dusk*.85);
      if(glassWall||masonryWall)c+=archEmit*dusk*.36;
@@ -1001,14 +1098,34 @@ void main(){
       c+=vec3(.45,.38,.28)*lit*(bright*.096+reflectedSun*.60);
      }
     }
-    if(beijing&&abs(surface.w-.351)<.00045){
+    if(cityFinish&&abs(surface.w-.351)<.00045){
      float sheen=pow(max(0.,dot(N,H)),29.);
      c=mix(c,baseCol*(skyAmb*.60+sunCol*nl*lit*.46),.69)+sunCol*sheen*.021*lit;
+    }
+    if(taipei&&abs(N.y)<.15){
+     vec3 block=eye+delta;
+     if(abs(block.x-26088.)<105.&&abs(block.z-30391.)<93.){
+      float w=dot(block.xz,vec2(N.z,-N.x));
+      vec2 panelUV=vec2(fract(w/14.),(block.y-17.)/13.);
+      bool large=abs(surface.w-.362)<.00045;
+      bool onScreen=large||(panelUV.x>.08&&panelUV.x<.94&&panelUV.y>.04&&panelUV.y<.95&&fract(sin(floor(w/14.)*7.1)*433.95)>.43);
+      if(onScreen){
+       float choice=fract(sin(floor(w/14.)*9.13)*317.56);
+       float mark=choice<.35?1.-smoothstep(.05,.11,abs(length(panelUV-.5)-.24)):
+          smoothstep(.42,.58,sin((w+(.17+choice)*block.y)*.6));
+       vec3 ad=choice<.35?vec3(.016,.28,.49):choice<.7?vec3(.47,.065,.105):vec3(.47,.23,.051);
+       vec3 ink=mix(ad,vec3(.68,.69,.71),mark*.52);
+       c=mix(c,ink*(.21+1.48*dusk),.93);
+      }else if(block.y<37.&&block.y>14.){
+       float strip=1.-smoothstep(.014,.075+fwidth(w)*.36,abs(fract(w*.45)-.5));
+       c+=vec3(.75,.82,.86)*dusk*strip*(1.-smoothstep(.55,1.6,fwidth(w)));
+      }
+     }
     }
     c*=1.-rainFilm*.18;
     // Dual-lobe clearcoat sheen on glossy tactical enamel/wet skin
     float ccSpec=D_GGX(ndh,.04*.04)*nl*lit*(.16*rainFilm+.06*gloss);
-    if(!beijing)c+=sunCol*ccSpec;
+    if(!cityFinish)c+=sunCol*ccSpec;
     // Dynamic 3D combat light illumination (muzzle flashes, missile ignition, blasts, afterburners)
     c+=evalDynPBR(eye+delta,N,ray,baseCol,metal,rough);
    }else{
@@ -1287,10 +1404,25 @@ export function accelerate(main,engine,groups){
  const cityGrid=texture(15,'cityGrid',new Uint8Array(4),1,1,true,false,g.CLAMP_TO_EDGE,g.CLAMP_TO_EDGE)
  const districtLoc=Object.fromEntries(['districtReady','districtFrame','anchor','buildingPass'].map(k=>[k,loc(k)]))
  let district=null,dirtyDistrict=false
+ // Merge consecutive visible ranges without changing their order or damage offsets.
+ function drawCityTiles(include){
+  let start=0,count=0
+  for(const t of tiles){
+   const n=t.drawN??t.n
+   if(!n||!include(t))continue
+   if(count&&start+count!==t.first){
+    g.drawArrays(g.TRIANGLES,start,count)
+    count=0
+   }
+   if(!count)start=t.first
+   count+=n
+  }
+  if(count)g.drawArrays(g.TRIANGLES,start,count)
+ }
  function districtPass(eye,axes,light,time){
-  if(curRegion!==4||!tiles||!cityVerts||!frameUsedShadow||eye[1]>3200)return false
+  if((curRegion!==4&&curRegion!==3)||!tiles||!cityVerts||!frameUsedShadow||eye[1]>3200)return false
   if(!district){
-   const prog=compileProgram(g,districtVS,shadowFS,'Beijing depth')
+   const prog=compileProgram(g,districtVS,shadowFS,'City depth')
    g.activeTexture(g.TEXTURE5)
    const tex=g.createTexture(),fb=g.createFramebuffer()
    g.bindTexture(g.TEXTURE_2D,tex)
@@ -1314,13 +1446,10 @@ export function accelerate(main,engine,groups){
    g.enable(g.POLYGON_OFFSET_FILL);g.polygonOffset(1.12,2)
    g.clear(g.DEPTH_BUFFER_BIT);g.useProgram(d.prog);g.bindVertexArray(cityVA)
    g.uniformMatrix3fv(d.basis,false,d.light);g.uniform3fv(d.centre,d.pos)
-   for(const t of tiles){
-    const n=t.drawN??t.n
-    if(!n)continue
+   drawCityTiles(t=>{
     const r=t.tall?3200:1760
-    if(t.x0>x+r||t.x1<x-r||t.z0>z+r||t.z1<z-r)continue
-    g.drawArrays(g.TRIANGLES,t.first,n)
-   }
+    return t.always||!(t.x0>x+r||t.x1<x-r||t.z0>z+r||t.z1<z-r)
+   })
    g.disable(g.POLYGON_OFFSET_FILL)
   }
   return true
@@ -1576,7 +1705,7 @@ export function accelerate(main,engine,groups){
     g.uniform3f(L.origin,0,0,0)
     g.uniformMatrix3fv(L.model,false,identityMat3)
     if(tiles){
-     for(const tile of tiles)if(visible(tile,eye,ca,w,h,focus))g.drawArrays(g.TRIANGLES,tile.first,tile.drawN??tile.n)
+     drawCityTiles(tile=>visible(tile,eye,ca,w,h,focus))
     }else g.drawArrays(g.TRIANGLES,0,cityVerts)
    }
    g.uniform1i(districtLoc.buildingPass,0)
